@@ -5,6 +5,10 @@
 
 > 好的音乐，没有“围墙”
 
+## 下载
+
+最新 APK 发布：[GitHub Releases](https://github.com/Kleindonzz/Coda-Plus-Android/releases)
+
 ## 当前状态
 
 原生 Kotlin + Jetpack Compose（Material 3）+ Media3，单 Activity：
@@ -34,6 +38,10 @@
 ```
 
 APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
+
+## 感谢上游
+
+感谢上游项目 [Coda](https://github.com/Wow-CaiCai/Coda) 与 [Coda-Plus](https://github.com/Kleindonzz/Coda-Plus)（macOS / iOS SwiftUI 客户端）提供的设计与功能参考，本安卓版在此基础上移植开发。
 
 ## 许可证
 
