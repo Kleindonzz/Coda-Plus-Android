@@ -34,6 +34,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        unitTests.all {
+            it.jvmArgs("-Djava.net.preferIPv4Stack=true")
+        }
+    }
     buildFeatures {
         compose = true
     }

@@ -1,41 +1,36 @@
 # Coda-Plus for Android
 
-参考 Coda-Plus `dev` 分支（macOS / iOS SwiftUI 客户端）移植的安卓客户端骨架。
-目标仓库名建议：`Coda-Plus-Android`（或 `Coda-Plus for Android`）。
+参考 Coda-Plus `dev` 分支（macOS / iOS SwiftUI 客户端）移植的安卓客户端。
+目标机型：三星 S23 Ultra（arm64、One UI、1440×3088）。
 
 > 好的音乐，没有“围墙”
 
-## 当前状态（骨架）
+## 当前状态
 
-- Kotlin + Jetpack Compose（Material 3），单 Activity。
-- 底部导航：首页 / 探索 / 资料库，对应 Swift 版 `Home` / `Explore` / `Library`。
-- 迷你播放栏 + 全屏播放器占位页（播放/暂停、上一首/下一首、进度条 UI）。
-- 探索页搜索框占位；搜索历史（最多 20 条）待接数据源。
-- 数据模型占位：`Track` / `Playlist`（`data/Models.kt`）。
+原生 Kotlin + Jetpack Compose（Material 3）+ Media3，单 Activity：
+
+- **播放内核**：Media3 ExoPlayer + MediaSessionService，系统通知栏/锁屏显示封面、歌名、歌手，上一首/播放暂停/下一首可控；随机、循环（关/全部/单曲）、进度拖动。
+- **首页**：歌单卡片、最近播放。
+- **探索**：搜索（标题/歌手/专辑），搜索框获焦显示搜索历史（最多 20 条、去重、可清除/单删，与 iOS 版一致），热搜词，搜索结果点播、加入待播清单。
+- **资料库**：歌单、我喜欢的音乐、最近播放、本地音乐（MediaStore，需授权）。
+- **待播清单**：历史 / 正在播放 / 即将播放三段，点按跳播，即将播放可移除。
+- **播放器**：全屏播放页、迷你播放栏、喜欢收藏。
+- 演示曲库为 SoundHelix 示例音频；插件源（网易云 / Apple / QQ）接入时替换 `data/Catalog.kt` 数据源即可，UI 与播放层不用改。
 
 ## 尚未移植
 
-- 播放内核（计划 Media3 / ExoPlayer + MediaSession + 通知栏控制）。
-- 插件源 / 平台账号（网易云、Apple Music、QQ 音乐等）与取流。
-- 歌词（逐字歌词、桌面歌词对应安卓悬浮窗需另行评估）。
-- 下载、缓存、音质切换、待播清单/历史、相似推荐续播。
-- 液态玻璃等 Apple 平台专属视觉（安卓用 Material 3 表达，不照搬）。
-- 同步、小组件（App Widget）、Cover Flow。
+- 插件源 / 平台账号与取流、歌词、下载缓存、音质切换、相似推荐续播、同步、小组件。
 
 ## 工程
 
-- `applicationId`: `com.kleindonzz.codaplus`
-- minSdk 26 / targetSdk 35 / compileSdk 35，JDK 17。
-- AGP 8.7.3，Kotlin 2.0.21，Compose BOM 2024.12.01，Gradle 8.9。
+- `applicationId`: `com.kleindonzz.codaplus`，minSdk 26 / targetSdk 35 / compileSdk 35，JDK 17。
+- AGP 8.7.3，Kotlin 2.0.21，Compose BOM 2024.12.01，Media3 1.5.1，Gradle 8.9。
+- Release 开启 R8 混淆与资源收缩。
 
 ## 构建
 
-需要 Android Studio 或本地 Android SDK + JDK 17：
-
 ```bash
-# 首次生成 Gradle Wrapper（本骨架未附 wrapper jar）
-gradle wrapper --gradle-version 8.9
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
 APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
