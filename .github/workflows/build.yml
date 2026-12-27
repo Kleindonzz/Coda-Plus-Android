@@ -27,17 +27,20 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
+      - name: Rename APK to Coda-Plus for Android
+        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/Coda-Plus-for-Android.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Coda-Plus-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Coda-Plus for Android
+          path: app/build/outputs/apk/debug/Coda-Plus-for-Android.apk
           if-no-files-found: error
 
-      - name: Publish GitHub Release
+      - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Coda Plus build ${{ github.run_number }}
-          generate_release_notes: true
-          files: app/build/outputs/apk/debug/*.apk
+          name: Coda-Plus for Android build ${{ github.run_number }}
+          files: app/build/outputs/apk/debug/Coda-Plus-for-Android.apk
+          fail_on_unmatched_files: true
