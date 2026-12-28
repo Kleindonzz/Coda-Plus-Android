@@ -65,9 +65,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="build-${{ github.run_number }}"
+          stamp="$(TZ=Asia/Shanghai date +%Y.%m.%d-%H%M)"
+          tag="v$stamp"
           gh release create "$tag" Coda-Plus-for-Android.apk Coda-Plus-for-Android-source.zip \
             --repo "${{ github.repository }}" \
-            --title "Coda-Plus for Android build ${{ github.run_number }}" \
+            --title "Coda-Plus for Android $stamp" \
             --notes "基于 FeoEarth/CodaAndroid（AGPL-3.0-or-later）改造。APK 与对应源码同页提供。提交 ${{ github.sha }}，分支 ${{ github.ref_name }}。" \
             --target "${{ github.sha }}"
