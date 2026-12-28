@@ -10,7 +10,7 @@
 
 感谢上游：[FeoEarth/CodaAndroid](https://github.com/FeoEarth/CodaAndroid) 提供近乎完整的 Android 移植底座；[Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) 为原版 Coda；[Kleindonzz/Coda-Plus](https://github.com/Kleindonzz/Coda-Plus) 为 iOS/macOS 增强版，本安卓版的功能对齐以它为准（见 [PARITY.md](PARITY.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)）。
 
-与底座的主要区别：应用名 Coda-Plus、包名 `com.kleindonzz.codaplus`、搜索历史（20 条）、内置插件源种子、音质切换不改变期望音质、搜索滑动关闭键盘、队列行长按菜单。
+与底座的主要区别：应用名 Coda-Plus、包名 `com.kleindonzz.codaplus.android`、搜索历史（20 条）、内置插件源种子、音质切换不改变期望音质、搜索滑动关闭键盘、队列行长按菜单。
 
 ---
 

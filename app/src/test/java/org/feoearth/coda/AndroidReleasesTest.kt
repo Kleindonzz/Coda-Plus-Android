@@ -16,7 +16,7 @@ class AndroidReleasesTest {
            "assets":[{"name":"SHA256SUMS"},{"name":"Coda-Android-$tag-$code.apk","size":1234,"state":"uploaded"}]}"""
 
     private fun check(feed: String, installed: Int = 12) =
-        AndroidReleases.check("com.kleindonzz.codaplus", signer, installed) { feed }
+        AndroidReleases.check("com.kleindonzz.codaplus.android", signer, installed) { feed }
 
     @Test fun sameDisplayVersionAndOutOfOrderReleasesUseBuildNumber() {
         val feed = """[${release("v0.2.0", "9")},${release()},${release("v1.0.0", "13")}]"""
@@ -58,8 +58,8 @@ class AndroidReleasesTest {
     }
 
     @Test fun otherPackagesAndSignaturesNeverMakeARequest() {
-        for ((id, fingerprint) in listOf("app.example.player" to signer, "com.kleindonzz.codaplus" to null,
-            "com.kleindonzz.codaplus" to "0".repeat(64))) {
+        for ((id, fingerprint) in listOf("app.example.player" to signer, "com.kleindonzz.codaplus.android" to null,
+            "com.kleindonzz.codaplus.android" to "0".repeat(64))) {
             assertEquals(UpdateCheck.Disabled, AndroidReleases.check(id, fingerprint, 1) { error("Unexpected call") })
         }
     }
@@ -77,7 +77,7 @@ class AndroidReleasesTest {
     }
 
     @Test fun networkFailuresRateLimitsAndLargeResponsesRemainRetryable() {
-        assertEquals(UpdateCheck.Failed, AndroidReleases.check("com.kleindonzz.codaplus", signer, 12) { throw IOException() })
+        assertEquals(UpdateCheck.Failed, AndroidReleases.check("com.kleindonzz.codaplus.android", signer, 12) { throw IOException() })
         for (status in listOf(200, 302, 403, 429, 500)) {
             val client = OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
                 val request = chain.request()
@@ -87,7 +87,7 @@ class AndroidReleasesTest {
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("test")
                     .body((body + "[${release()}]").toResponseBody()).build()
             }.build()
-            assertEquals(UpdateCheck.Failed, AndroidReleases.check("com.kleindonzz.codaplus", signer, 12) {
+            assertEquals(UpdateCheck.Failed, AndroidReleases.check("com.kleindonzz.codaplus.android", signer, 12) {
                 AndroidReleases.fetch(client)
             })
         }

@@ -27,6 +27,6 @@
 
 ## 平台说明
 
-- 包名 `com.kleindonzz.codaplus`（与上游 `app.coda.android` 并存，数据独立）；代码包名保留 `org.feoearth.coda` 以保留上游署名与减少改动。
+- 包名 `com.kleindonzz.codaplus.android`（与上游 `app.coda.android` 并存，数据独立）；代码包名保留 `org.feoearth.coda` 以保留上游署名与减少改动。
 - 应用内更新检查沿用上游签名校验，我们的签名不同故自动禁用；待自有签名与发布命名方案确定后再启用。
 - 真机（S23 Ultra）验证待用户安装后确认；模拟器冒烟不等于真机可用。

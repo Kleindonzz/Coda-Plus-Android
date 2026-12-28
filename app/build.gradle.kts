@@ -40,10 +40,10 @@ android {
 
     ndkVersion = "27.2.12479018"
     defaultConfig {
-        applicationId = "com.kleindonzz.codaplus"
+        applicationId = "com.kleindonzz.codaplus.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
+        versionCode = 23
         versionName = "0.1.8-beta.4"
         buildConfigField("String", "COMMIT", "\"$diagnosticCommit\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -113,7 +113,7 @@ android {
 
 androidComponents.onVariants { variant ->
     // The distribution APK is signed separately, after shrinking and alignment.
-    // Coda-Plus: every variant ships as com.kleindonzz.codaplus (APK: Coda-Plus-for-Android.apk).
+    // Coda-Plus: every variant ships as com.kleindonzz.codaplus.android (APK: Coda-Plus-for-Android.apk).
     variant.resValues.put(
         variant.makeResValueKey("string", "shortcut_target_package"),
         variant.applicationId.map { com.android.build.api.variant.ResValue(it, null) },

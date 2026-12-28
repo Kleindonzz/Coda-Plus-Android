@@ -42,8 +42,8 @@ class PerformanceIntegrationRegressionTest {
         assertTrue("optimized uses its own signing configuration", optimized.contains("signingConfig = signingConfigs.getByName(\"optimized\")"))
         assertFalse("optimized must not create a separate app installation", optimized.contains("applicationIdSuffix"))
         assertFalse("optimized must not alter the installed version identity", optimized.contains("versionNameSuffix"))
-        assertTrue(build.contains("applicationId = \"com.kleindonzz.codaplus\""))
-        val expectedId = "com.kleindonzz.codaplus"
+        assertTrue(build.contains("applicationId = \"com.kleindonzz.codaplus.android\""))
+        val expectedId = "com.kleindonzz.codaplus.android"
         assertEquals(expectedId, BuildConfig.APPLICATION_ID)
         val defaults = build.substringAfter("defaultConfig {").substringBefore("buildTypes {")
         assertTrue(defaults.lineSequence().any { it.trim() == "versionCode = ${BuildConfig.VERSION_CODE}" })

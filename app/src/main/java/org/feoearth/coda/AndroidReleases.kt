@@ -29,7 +29,7 @@ internal sealed interface UpdateCheck {
 }
 
 internal object AndroidReleases {
-    const val packageId = "com.kleindonzz.codaplus"
+    const val packageId = "com.kleindonzz.codaplus.android"
     private const val signingSha256 = "f510132ab79ec245388e28f0011970db3eb89ea1cc2681efb524483b15833049"
     private const val maxBytes = 2L * 1024 * 1024
     private val stableTag = Regex("""v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?""")

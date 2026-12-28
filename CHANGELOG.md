@@ -24,6 +24,8 @@ Coda-Plus for Android 的移植功能与修复记录。按日期新加一节，�
 - 新增 PARITY.md 功能对齐清单，记录底座已有功能与 Coda-Plus 定制缺口。
 - S23 Ultra 规格模拟器（1440×3088/500dpi，TCG）冒烟：安装启动、免责声明/欢迎页、Home/Explore/Library 主导航、设置与插件页均正常渲染，内置插件源种子可见（锅小洋的coda插件源），logcat 无 FATAL；无插件/账号时在线播放未验，TCG 首启有 ANR 弹窗（点 Wait 后恢复）。
 - 本地工具链升级 JDK 21 / SDK 36 / NDK 27.2 / Gradle 8.13，离线依赖镜像构建；`assembleDebug` 成功（APK 31MB），单元测试 2216 个全过（51 跳过）。
+- 修复 Actions 编译失败：setup-android 默认安装已不存在的 `tools` 包导致 SDK 步骤退出，改为显式指定 packages（platform-tools/android-36/build-tools/NDK/CMake）。
+- 包名改为 `com.kleindonzz.codaplus.android`（versionCode 23）：真机安装 build 5 失败（与旧骨架同包名、CI debug 签名不同导致签名冲突），换全新包名后与上游原版 `app.coda.android` 及旧骨架均可并存、不覆盖原版。
 
 ## 0.1.0-dev - 2026-12-27
 
