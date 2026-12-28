@@ -1,46 +1,56 @@
-name: Build APK
+name: Build Android APK
 
+# Manual trigger only (project rule: Actions never run on every push).
 on:
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-android
+  cancel-in-progress: false
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Build APK and publish Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+      - name: Install Android toolchain
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
-
-      - name: Rename APK to Coda-Plus for Android
-        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/Coda-Plus-for-Android.apk
-
+        run: ./gradlew :app:assembleDebug
+      - name: Prepare APK and corresponding source
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/debug/app-debug.apk Coda-Plus-for-Android.apk
+          # AGPL: publish the corresponding source beside the APK.
+          git archive --format=zip -o Coda-Plus-for-Android-source.zip HEAD
+          ls -lh Coda-Plus-for-Android.apk Coda-Plus-for-Android-source.zip
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Coda-Plus for Android
-          path: app/build/outputs/apk/debug/Coda-Plus-for-Android.apk
+          path: Coda-Plus-for-Android.apk
           if-no-files-found: error
-
-      - name: Publish APK to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Coda-Plus for Android build ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/Coda-Plus-for-Android.apk
-          fail_on_unmatched_files: true
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="build-${{ github.run_number }}"
+          gh release create "$tag" Coda-Plus-for-Android.apk Coda-Plus-for-Android-source.zip \
+            --repo "${{ github.repository }}" \
+            --title "Coda-Plus for Android build ${{ github.run_number }}" \
+            --notes "基于 FeoEarth/CodaAndroid（AGPL-3.0-or-later）改造。APK 与对应源码同页提供。提交 ${{ github.sha }}，分支 ${{ github.ref_name }}。变更见 CHANGELOG.md。" \
+            --target "${{ github.sha }}"

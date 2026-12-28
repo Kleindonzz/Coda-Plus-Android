@@ -1,48 +1,180 @@
 # Coda-Plus for Android
 
-参考 Coda-Plus `dev` 分支（macOS / iOS SwiftUI 客户端）移植的安卓客户端。
-目标机型：三星 S23 Ultra（arm64、One UI、1440×3088）。
+[Kleindonzz/Coda-Plus](https://github.com/Kleindonzz/Coda-Plus) 的 Android 版，目标机型三星 Galaxy S23 Ultra。
 
-> 好的音乐，没有“围墙”
+**下载**：[GitHub Releases](https://github.com/Kleindonzz/Coda-Plus-Android/releases)（APK 文件名为 `Coda-Plus-for-Android.apk`；发布 APK 的同一 Release 页面同时提供对应源码，遵守 AGPL 源码提供要求）。
 
-## 下载
+## 来源与许可证
 
-最新 APK 发布：[GitHub Releases](https://github.com/Kleindonzz/Coda-Plus-Android/releases)
+本项目以 [FeoEarth/CodaAndroid](https://github.com/FeoEarth/CodaAndroid)（0.1.8-beta.4，build 21）为底座修改，遵循 **GNU AGPL-3.0-or-later**（见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)，第三方声明见 [ThirdPartyNotices](ThirdPartyNotices/)，原有版权与 SPDX 声明全部保留）。
 
-## 当前状态
+感谢上游：[FeoEarth/CodaAndroid](https://github.com/FeoEarth/CodaAndroid) 提供近乎完整的 Android 移植底座；[Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) 为原版 Coda；[Kleindonzz/Coda-Plus](https://github.com/Kleindonzz/Coda-Plus) 为 iOS/macOS 增强版，本安卓版的功能对齐以它为准（见 [PARITY.md](PARITY.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)）。
 
-原生 Kotlin + Jetpack Compose（Material 3）+ Media3，单 Activity：
+与底座的主要区别：应用名 Coda-Plus、包名 `com.kleindonzz.codaplus`、搜索历史（20 条）、内置插件源种子、音质切换不改变期望音质、搜索滑动关闭键盘、队列行长按菜单。
 
-- **播放内核**：Media3 ExoPlayer + MediaSessionService，系统通知栏/锁屏显示封面、歌名、歌手，上一首/播放暂停/下一首可控；随机、循环（关/全部/单曲）、进度拖动。
-- **首页**：歌单卡片、最近播放。
-- **探索**：搜索（标题/歌手/专辑），搜索框获焦显示搜索历史（最多 20 条、去重、可清除/单删，与 iOS 版一致），热搜词，搜索结果点播、加入待播清单。
-- **资料库**：歌单、我喜欢的音乐、最近播放、本地音乐（MediaStore，需授权）。
-- **待播清单**：历史 / 正在播放 / 即将播放三段，点按跳播，即将播放可移除。
-- **播放器**：全屏播放页、迷你播放栏、喜欢收藏。
-- 演示曲库为 SoundHelix 示例音频；插件源（网易云 / Apple / QQ）接入时替换 `data/Catalog.kt` 数据源即可，UI 与播放层不用改。
+---
 
-## 尚未移植
+以下为上游 FeoEarth/CodaAndroid 的原始说明（其中的下载链接与包名指上游发行版）：
 
-- 插件源 / 平台账号与取流、歌词、下载缓存、音质切换、相似推荐续播、同步、小组件。
+## 安装与升级
 
-## 工程
+支持 **Android 8.0 及以上**，推荐 Android 13 及以上。手机和平板使用同一个 APK，包含 arm64-v8a、armeabi-v7a、x86 和 x86_64 四种架构。
 
-- `applicationId`: `com.kleindonzz.codaplus`，minSdk 26 / targetSdk 35 / compileSdk 35，JDK 17。
-- AGP 8.7.3，Kotlin 2.0.21，Compose BOM 2024.12.01，Media3 1.5.1，Gradle 8.9。
-- Release 开启 R8 混淆与资源收缩。
+- **首次安装**　建议选择正式版。下载 APK 后打开文件，按系统提示安装。播放本地音乐无需账号或插件。
+- **试用 Beta**　Beta 版与正式版使用相同的包名和签名，会覆盖已安装的正式版。建议先备份数据。Android 通常无法直接降级回构建 15，卸载会清除应用数据。
+- **获取更新**　在「设置 → 关于」中检查更新或关闭启动检查。应用只提示构建号更高的正式版。如需后续 Beta，请手动查看[预发行版本](https://github.com/FeoEarth/CodaAndroid/releases)。
 
-## 构建
+<details>
+<summary>核对安装包、源码和校验和</summary>
 
-```bash
-./gradlew :app:assembleDebug :app:testDebugUnitTest
-```
+包名为 `app.coda.android`。请选择与 APK 同一行的源码包与校验文件。
 
-APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
+| 版本 | 构建号 | 对应源码 | 校验文件 |
+| --- | --- | --- | --- |
+| [0.1.7 正式版](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.7) | 15 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-15-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/SHA256SUMS) |
+| [0.1.8 Beta 1](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.1) | 17 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.1/Coda-Android-v0.1.8-beta.1-17-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.1/SHA256SUMS) |
+| [0.1.8 Beta 2](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.2) | 19 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/Coda-Android-v0.1.8-beta.2-19-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/SHA256SUMS) |
+| [0.1.8 Beta 3](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.3) | 20 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/Coda-Android-v0.1.8-beta.3-20-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/SHA256SUMS) |
+| [0.1.8 Beta 4](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.4) | 21 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.4/Coda-Android-v0.1.8-beta.4-21-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.4/SHA256SUMS) |
 
-## 感谢上游
+将三个文件保存到同一目录。在 Linux 运行 `sha256sum -c SHA256SUMS`，在 macOS 运行 `shasum -a 256 -c SHA256SUMS`。在 Windows PowerShell 运行 `Get-FileHash -Path *.apk, *-source.zip -Algorithm SHA256`，将输出与校验文件比对。只下载 APK 时，可单独比对发布说明中的 SHA-256。校验不符时请勿安装。
 
-感谢上游项目 [Coda](https://github.com/Wow-CaiCai/Coda) 与 [Coda-Plus](https://github.com/Kleindonzz/Coda-Plus)（macOS / iOS SwiftUI 客户端）提供的设计与功能参考，本安卓版在此基础上移植开发。
+</details>
 
-## 许可证
+## 0.1.8 Beta 4 的变化
 
-Coda-Plus 上游为 AGPL-3.0；本仓库发布前请同步附带 `LICENSE` 并确认衍生作品义务。
+- **TLS 与依赖安全加固**　升级 OkHttp 至 4.12.1，并在音源直连 TLS 握手与 LRCLIB 歌词请求中统一应用受影响 eMudhra（emSign）中间证书拦截（CVE-2026-111943），不依赖 Google Play 服务；同步升级 Bouncy Castle 至 1.87、Apache HttpCore5 至 5.4.4。
+- **内置 QuickJS 安全补丁**　在内置 QuickJS 2026-06-04 上回移植 7 项上游安全与中断稳定性修复，涵盖 OOM 错误栈引用、Atomics 越界泄漏、字节码整数溢出、深层绑定/迭代器栈溢出保护以及高耗时数组方法中断轮询。
+- **四段版本号支持**　应用内更新检查与发行校验开始支持 `x.y.z.p` 格式版本号，便于后续在不改动上游基准版本号的前提下发布维护补丁。
+
+## 快速上手
+
+**只听本地音乐**　打开「音乐库 → 导入」，选择音频文件或文件夹并授予读取权限。扫描完成后，可按歌曲、专辑、歌手或文件夹浏览，无需安装插件或登录账号。详见[本地音乐](LOCAL_MUSIC.md)。
+
+**连接在线平台**　APK 不附带平台插件。请只安装来自可信发布者的插件。
+
+1. 打开「设置 → 插件」，选择插件文件，或粘贴插件包或订阅目录的 HTTPS 链接。
+2. 从订阅目录选中所需插件，点「读取并审核」。核对发布者、服务地址和权限后，安装并启用插件。选择「仅保存插件源」只会订阅目录。
+3. 如需访问个人歌单，在「添加平台账号」中选择对应平台，按提示登录。启用平台后，本地音乐和播放队列仍会保留。
+
+如果使用 LX 音源脚本，请在「自定义源管理」中导入，并单独设置[联网权限](docs/plugin-network.md)。
+
+## 功能一览
+
+| 场景 | 可以做什么 |
+| --- | --- |
+| [整理曲库](LOCAL_MUSIC.md) | 识别 CUE 分轨，导入导出 M3U/M3U8 歌单，编辑标签和封面，管理离线下载与缓存。 |
+| 最近播放 | 本机保留最近播放的 500 首不同歌曲，也可以切换到支持播放记录的已登录平台。 |
+| 音乐云盘 | 合并搜索已登录平台的云盘，按平台分组播放。上传和删除取决于插件提供的能力。 |
+| [选择音源](docs/plugin-android.md) | 跨平台匹配同一录音，比较可用音质，为 Wi-Fi 和移动网络分别设置播放音质。 |
+| [查看歌词](docs/lyrics-fusion.md) | 显示逐字歌词、对唱、和声、翻译和罗马音，切换歌词来源或调整时间轴。离开应用后可使用[桌面歌词](DEVICE-INTEGRATION.md#桌面歌词)。 |
+| [连续播放](AUTOMIX.md) | 用 BeatNet 智能对拍或固定交叉淡化衔接歌曲，也可单独开启响度均衡。 |
+| [管理歌单](docs/library-and-transfers.md) | 收藏到本地或平台歌单，预览跨平台匹配结果，迁移歌单并同步新增曲目。 |
+| [跨设备接续](docs/cross-device.md) | 通过共享文件夹或 iCloud Drive 接续播放，按设备查看听歌报告。 |
+| [车载与系统控制](DEVICE-INTEGRATION.md) | 通过锁屏、通知栏和桌面小组件控制播放，为指定蓝牙车辆设置自动播放和断开暂停。 |
+
+在「设置 → 通用」调整 Liquid Glass、深色模式和动态封面。播放器支持 Cover Flow、悬浮迷你播放器及横屏布局，也适配平板和折叠屏。
+
+旧版 Android 使用兼容的玻璃效果。AutoMix 和 Android Auto 仍为实验性功能。蓝牙歌词默认关闭，显示效果取决于接收设备。Android 9 及以上设备首次启用 iCloud Drive 时，可确认下载[独立签名的原生模块](icloud/README.md)。
+
+## 常见问题
+
+### 为什么只有本地音乐？
+
+未启用平台插件时，音乐库只显示本地内容。请在「设置 → 插件」确认目标插件已启用。如果搜索或推荐提示签名授权失败，请查看[签名与交互登录](docs/plugin-services.md)。授权第三方签名服务访问当前账号后，该服务可能收到会话 Cookie。
+
+### 如何切换音源和音质？
+
+点按播放器的音质按钮可手动选择来源。在「设置 → 播放与音质」中可调整默认策略。
+
+- **自动** 根据已授予的权限和期望音质选择来源。跨平台匹配还需开启相应设置。
+- **官方** 使用当前平台插件提供的资源。此名称不代表平台认证。
+- **自定义** 使用 LX 脚本或支持外部歌曲的音源插件。
+
+### 遇到闪退或播放异常怎么办？
+
+长按设置齿轮打开[日志与诊断](DIAGNOSTICS.md)。遇到画面异常，可选择「图形安全模式」后重启。若怀疑与插件、音源或 AutoMix 有关，可改用「完整安全模式」排查。
+
+[提交问题](https://github.com/FeoEarth/CodaAndroid/issues/new/choose)时，请附上应用版本、设备型号、Android 版本、复现步骤和实际表现。分享日志或截图前，请移除账号、Cookie、令牌和私人链接。
+
+## 进阶使用
+
+<details>
+<summary>插件升级、账号迁移与登录验证</summary>
+
+收藏、历史、歌单、队列和下载继续沿用原来的来源 ID。账号管理只显示已安装插件自己保存的账号。升级应用会保留插件账号。仅在早期内置客户端登录过的用户，请在可信插件内重新登录。停用保留插件数据，卸载清除该插件的登录和授权，保留音乐库引用和已下载文件。
+
+在「添加平台账号」中横向选择平台。选择扫码后直接显示二维码，若有多种扫码渠道，可在二维码上方切换。选择短信后直接输入手机号并获取验证码。网页登录优先打开浏览器，需要读取指定 Cookie 或完成网页验证时会询问是否使用独立登录页。请核对服务域名，授权完成后返回 Coda 查看账号是否保存。若出现「继续验证」，请保留弹窗，网络恢复后点击该按钮。
+
+可以通过剪贴板在支持 `coda-login` v1 的客户端间迁移登录数据。这些内容包含有效凭证，请勿分享。未启用对应插件时可先安装并核对插件，再重试导入。
+
+</details>
+
+<details>
+<summary>歌单迁移与增量同步</summary>
+
+在「设置 → 歌单迁移与同步」选择两个已登录并启用的账号。可用的来源和目标取决于插件提供的歌单读取、搜索和写入能力以及账号授权。涉及外部签名服务时请核对匿名搜索与当前账号的相关授权。
+
+选择歌单、新建私密副本或指定已有歌单，预览曲目匹配后确认迁移。仅唯一且高置信度的录音默认选中，也可手动指定版本或跳过。迁移会分批写入并核实结果，不自动合并同名歌单，不重复添加歌曲，不删除、覆盖或重排目标已有曲目；新建副本适用于需要完整保留来源顺序的情况。
+
+离开页面、限流或授权变化时任务会暂停，可重新选择同一对账号继续或同步新增曲目。每轮自动匹配最多发起 200 次搜索，达到上限后可再次预览。写入结果未知时，请先核对目标歌单及缺失曲目，再重试未确认的操作。
+
+</details>
+
+<details>
+<summary>网络、下载与动态封面</summary>
+
+「设置 → 网络」默认使用「自动」，按插件或音源的授权处理 HTTP。选「严格」可暂停明文访问。在[网络权限](docs/plugin-network.md)管理各来源的授权，在「网络诊断」查看连接、失败原因或导出脱敏记录。代理、DNS、Fake-IP 和逐地址规则在「高级设置」。
+
+在「存储与下载」选择跟随播放音质、指定音质或总是最高，并管理可导出音频的保存位置。
+
+在「通用」可选开启「动态封面」和「摇一摇切换横竖屏」。前者只在手机竖屏全屏封面页向 Apple Music 查询匹配的专辑。暂停时画面停留，切到歌词时隐藏。没有可靠结果时继续显示原封面。可在「存储空间」清理封面缓存。两项默认关闭。
+
+</details>
+
+## 从源码构建
+
+项目使用 Kotlin、Jetpack Compose 和 Media3。本地调试需要 JDK 21 和 Android SDK，运行 `./gradlew :app:assembleDebug` 即可构建调试包。调试包与发行版使用不同包名，数据各自独立。
+
+[配置开发环境与运行测试](CONTRIBUTING.md) · [插件接入](docs/plugin-android.md) · [提交改进建议](https://github.com/FeoEarth/CodaAndroid/issues/new/choose)
+
+## 免责声明
+
+以下为应用内第 5 版条款摘要，完整内容以所安装版本显示为准。
+
+1. **软件性质**　Coda 是开源的第三方音乐播放器，本身不提供音乐内容。Android 版与各音乐平台及原版 Coda 的发行方没有隶属或授权合作关系。
+2. **插件与音源**　请只使用可信的插件和音源脚本，并自行承担账号受限等风险。第三方签名服务经你单独授权后可能收到账号 Cookie。HTTP 明文请求可能被监听或篡改。
+3. **版权与用途**　歌曲、歌词、封面等内容的版权归原权利人所有，仅供个人学习交流。请遵守当地法律法规和相关平台的服务条款，支持正版。请勿绕过付费限制，也不要传播相关内容或将其用于商业用途。
+4. **隐私**　开发者不会自动收集你的数据。第三方服务按功能需要处理相关数据。账号同步默认关闭，单独确认开启后会将音乐平台登录凭证以明文写入所选文件夹。iCloud Drive 通过非官方接口接入，原生模块经你确认后按需下载，签名验证通过后才会加载。
+5. **免责**　本软件按“现状”提供。第三方服务可能变更或停止。在法律允许的范围内，开发者不对使用造成的损失负责。项目以 [GNU AGPL v3.0](LICENSE) 发布。
+6. **其他**　如有侵权，请通过 [GitHub Issues](https://github.com/FeoEarth/CodaAndroid/issues) 联系维护者。条款更新后需重新确认。
+
+在应用设置中点按「查看完整免责声明」可重读条款。各功能的数据处理、授权范围和撤销方式见[隐私说明](PRIVACY.md)。
+
+## 贡献者与致谢
+
+Coda for Android 是原版 [Coda](https://github.com/Wow-CaiCai/Coda) 的非官方移植版。原版署名与社区贡献见[贡献者与致谢](CONTRIBUTORS.md)。
+
+## 第三方组件
+
+| 项目 | 在 Android 版中的用途 | 使用方式 |
+| --- | --- | --- |
+| [Media3](https://github.com/androidx/media) | 播放与系统媒体控制 | 应用依赖 |
+| [MeloX](ThirdPartyNotices/MeloX.md) | 逐字歌词与 AutoMix | 代码改编 |
+| [BeatNet](ThirdPartyNotices/BeatNet.md) | 节拍与重拍分析 | 内置模型 |
+| [OpenCC](ThirdPartyNotices/OpenCC.md) | 歌词搜索与录音匹配 | 内置词典 |
+| [QuickJS](ThirdPartyNotices/QuickJS.md) | 运行插件和 LX 脚本 | 内置运行时 |
+| [AMLL TTML DB](ThirdPartyNotices/AMLL-TTML-DB.md) | 匹配逐字歌词 | 联网获取 |
+| [rclone](icloud/README.md) | iCloud Drive 接入 | 按需下载，代码改编 |
+
+感谢各项目的作者和贡献者。完整来源与修改说明见[版权与第三方声明](NOTICE.md)及[组件许可清单](ThirdPartyNotices/README.md)。
+
+## License
+
+[AGPL-3.0-or-later](LICENSE)
+
+上游代码、图标及第三方组件保留各自的版权与许可证声明。具体适用范围见各版本源码的 SPDX 标识及 [ThirdPartyNotices](ThirdPartyNotices)。上游许可与致谢见原项目的 [LICENSE](https://github.com/Wow-CaiCai/Coda/blob/6bcc56c13a02091a90ef7bd1dc4d9104855700cd/LICENSE) 和 [README](https://github.com/Wow-CaiCai/Coda/blob/6bcc56c13a02091a90ef7bd1dc4d9104855700cd/README.md)。
+
+[各版本的发行页](https://github.com/FeoEarth/CodaAndroid/releases)附有对应的完整源码包，包含构建脚本、许可原文和改编说明。分发修改版本或 APK 时，请遵守适用许可证的源码提供要求。软件按现状提供，不附带保证。
+
+软件的开源许可不包含音乐、歌词、封面及音乐平台的内容版权或商标授权。

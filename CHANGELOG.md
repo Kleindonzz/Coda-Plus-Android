@@ -13,6 +13,18 @@ Coda-Plus for Android 的移植功能与修复记录。按日期新加一节，�
 - Actions 编译不依赖 Gradle Wrapper jar，改用 setup-gradle 直接安装 Gradle 8.9，绕开仓库无法推送二进制 wrapper 的限制。
 - Actions 编译前删除误提交的 `local.properties` 本地 SDK 路径，避免覆盖 runner 的 `ANDROID_HOME` 导致编译失败。
 
+### 底座切换（2026-12-28）
+
+- 切换底座：以 FeoEarth/CodaAndroid 0.1.8-beta.4（build 21，AGPL-3.0-or-later）为底座改造，保留 LICENSE/NOTICE/ThirdPartyNotices 与全部署名，README 写明来源、感谢上游与源码提供要求；旧 SoundHelix 演示骨架弃用。
+- 应用名改为 Coda-Plus，包名改为 `com.kleindonzz.codaplus`（versionCode 22），与上游发行版并存、数据独立；APK 发布命名 `Coda-Plus-for-Android.apk`。
+- 新增搜索历史：最多 20 条、大小写不敏感去重、最新在前、可单删/清空，探索页空搜索时以 chips 展示（与 iOS 一致）。
+- 新增内置插件源种子：首次使用种入锅小洋插件源，删除后不复活（与 iOS 一致），需手动刷新订阅拉取列表。
+- 修复音质切换改变期望音质的问题：播放页切换音质只影响当前歌曲，期望音质仅在设置中修改（与 iOS 一致）。
+- 探索页与搜索结果页滑动时立即关闭键盘；待播队列行支持长按打开操作菜单。
+- 新增 PARITY.md 功能对齐清单，记录底座已有功能与 Coda-Plus 定制缺口。
+- S23 Ultra 规格模拟器（1440×3088/500dpi，TCG）冒烟：安装启动、免责声明/欢迎页、Home/Explore/Library 主导航、设置与插件页均正常渲染，内置插件源种子可见（锅小洋的coda插件源），logcat 无 FATAL；无插件/账号时在线播放未验，TCG 首启有 ANR 弹窗（点 Wait 后恢复）。
+- 本地工具链升级 JDK 21 / SDK 36 / NDK 27.2 / Gradle 8.13，离线依赖镜像构建；`assembleDebug` 成功（APK 31MB），单元测试 2216 个全过（51 跳过）。
+
 ## 0.1.0-dev - 2026-12-27
 
 ### 新增

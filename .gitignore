@@ -1,12 +1,16 @@
 .gradle/
-build/
-app/build/
-local.properties
-.idea/
-*.iml
-captures/
-.externalNativeBuild/
-.cxx/
-
 .kotlin/
+.idea/
+**/build/
+**/.cxx/
+local.properties
+*.iml
+*.jks
+*.keystore
+*.p12
+*.pkcs12
+
+# Coda-Plus local
 smoke/
+build.log
+local.properties
