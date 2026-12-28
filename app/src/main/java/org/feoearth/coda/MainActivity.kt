@@ -1734,8 +1734,9 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
     }
 
     fun changeMixAudio(enabled: Boolean) {
-        val player = controller ?: return
-        player.sendCustomCommand(SessionCommand(MIX_AUDIO, Bundle.EMPTY), Bundle().apply { putBoolean("enabled", enabled) })
+        mixAudio = enabled
+        library.preferences.edit().putBoolean(MIX_AUDIO, enabled).apply()
+        controller?.sendCustomCommand(SessionCommand(MIX_AUDIO, Bundle.EMPTY), Bundle().apply { putBoolean("enabled", enabled) })
     }
 
     internal fun setSleepTimer(request: Bundle) {
