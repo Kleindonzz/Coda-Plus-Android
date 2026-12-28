@@ -28,29 +28,42 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1'
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+      - name: Build optimized APK
+        env:
+          CODA_KEYSTORE_B64: ${{ secrets.CODA_KEYSTORE_B64 }}
+          CODA_KEYSTORE_PASSWORD: ${{ secrets.CODA_KEYSTORE_PASSWORD }}
+          CODA_KEY_ALIAS: ${{ secrets.CODA_KEY_ALIAS }}
+          CODA_CERT_SHA256: ${{ secrets.CODA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/coda-plus.jks"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$CODA_KEYSTORE_B64" | base64 --decode > "$keystore"
+          ./gradlew :app:assembleOptimized \
+            -Pcoda.optimized.storeFile="$keystore" \
+            -Pcoda.optimized.storePassword="$CODA_KEYSTORE_PASSWORD" \
+            -Pcoda.optimized.keyAlias="$CODA_KEY_ALIAS" \
+            -Pcoda.optimized.sha256="$CODA_CERT_SHA256"
+          rm -f "$keystore"
       - name: Prepare APK and corresponding source
         run: |
           set -euo pipefail
-          cp app/build/outputs/apk/debug/app-debug.apk Coda-Plus-for-Android.apk
-          # AGPL: publish the corresponding source beside the APK.
-          git archive --format=zip -o Coda-Plus-for-Android-source.zip HEAD
-          ls -lh Coda-Plus-for-Android.apk Coda-Plus-for-Android-source.zip
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Coda-Plus for Android
-          path: Coda-Plus-for-Android.apk
-          if-no-files-found: error
-      - name: Publish Release
+          cp app/build/outputs/apk/optimized/app-optimized.apk Coda-Plus-for-Android.apk
+          git archive --format=zip --prefix=Coda-Plus-Android-source/ -o Coda-Plus-Android-source.zip HEAD
+          sha256sum Coda-Plus-for-Android.apk > Coda-Plus-for-Android.apk.sha256
+          sha256sum Coda-Plus-Android-source.zip > Coda-Plus-Android-source.zip.sha256
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="build-${{ github.run_number }}"
-          gh release create "$tag" Coda-Plus-for-Android.apk Coda-Plus-for-Android-source.zip \
-            --repo "${{ github.repository }}" \
-            --title "Coda-Plus for Android build ${{ github.run_number }}" \
-            --notes "基于 FeoEarth/CodaAndroid（AGPL-3.0-or-later）改造。APK 与对应源码同页提供。提交 ${{ github.sha }}，分支 ${{ github.ref_name }}。变更见 CHANGELOG.md。" \
-            --target "${{ github.sha }}"
+          tag="build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          gh release create "$tag" \
+            Coda-Plus-for-Android.apk \
+            Coda-Plus-for-Android.apk.sha256 \
+            Coda-Plus-Android-source.zip \
+            Coda-Plus-Android-source.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Coda Plus Android $tag" \
+            --notes "Coda Plus Android APK、對應原始碼與 SHA-256 校驗檔。"
