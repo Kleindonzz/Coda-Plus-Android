@@ -67,8 +67,19 @@ jobs:
           set -euo pipefail
           stamp="$(TZ=Asia/Shanghai date +%Y.%m.%d-%H%M)"
           tag="v$stamp"
+          {
+            echo "基于 FeoEarth/CodaAndroid（AGPL-3.0-or-later）改造。APK 与对应源码同页提供。"
+            echo ""
+            echo "提交 ${{ github.sha }}，分支 ${{ github.ref_name }}。"
+            echo ""
+            echo "## 本次修改"
+            git log -1 --pretty=%B
+            echo ""
+            echo "## 更新日志（最新一节）"
+            awk '/^## /{n++} n==1' CHANGELOG.md
+          } > release-notes.md
           gh release create "$tag" Coda-Plus-for-Android.apk Coda-Plus-for-Android-source.zip \
             --repo "${{ github.repository }}" \
             --title "Coda-Plus for Android $stamp" \
-            --notes "基于 FeoEarth/CodaAndroid（AGPL-3.0-or-later）改造。APK 与对应源码同页提供。提交 ${{ github.sha }}，分支 ${{ github.ref_name }}。" \
+            --notes-file release-notes.md \
             --target "${{ github.sha }}"
