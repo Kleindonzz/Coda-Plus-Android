@@ -106,6 +106,8 @@ internal fun CloudFiles(
     val full = rememberLazyListState()
     val filtered = rememberLazyListState()
     val scroll = if (query.isBlank()) full else filtered
+    DismissKeyboardOnScroll(full)
+    DismissKeyboardOnScroll(filtered)
     val wide = LocalWideBrowse.current
     val inset = if (wide) 0.dp else catalogInset(false)
     val search: @Composable () -> Unit = {

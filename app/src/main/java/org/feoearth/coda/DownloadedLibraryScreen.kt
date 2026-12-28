@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -277,6 +278,8 @@ private fun DownloadSongList(model: CodaModel, category: DownloadCategory, recor
             TextButton(enabled = !removing, onClick = { selecting = false; selected = emptySet() }) { Text("完成") }
         }
     }
+    val listState = rememberLazyListState()
+    DismissKeyboardOnScroll(listState)
     val search: @Composable () -> Unit = {
         SearchField(query, { query = it.takeSearchText(120) }, if (collection == null) "搜索下载歌曲" else "在此集合中搜索",
             submit = { focus.clearFocus() }, height = if (wide) 44.dp else 40.dp, capsule = true)
@@ -318,7 +321,7 @@ private fun DownloadSongList(model: CodaModel, category: DownloadCategory, recor
         val cover = Track("downloads", title, collection?.subtitle.orEmpty(), artwork = records.firstOrNull()?.track?.artwork)
         TabletDetailHeader(cover, summary, size) { if (!selecting) buttons() }
     }) { width ->
-        LazyColumn(Modifier.imePadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 16.dp),
+        LazyColumn(Modifier.imePadding(), state = listState, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!wide) {
                 item(key = "header") {

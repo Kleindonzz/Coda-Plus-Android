@@ -26,6 +26,7 @@ internal class TransferFilter {
 
 @Composable
 internal fun FilterBar(filter: TransferFilter, hint: String, statuses: List<String>) {
+    DismissKeyboardOnScroll(filter.scroll)
     Row(verticalAlignment = Alignment.CenterVertically) {
         SearchField(filter.query, {
             filter.query = it

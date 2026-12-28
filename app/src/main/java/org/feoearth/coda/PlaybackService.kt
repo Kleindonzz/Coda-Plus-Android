@@ -372,7 +372,7 @@ class PlaybackService : MediaLibraryService() {
     private var prefetchWorkerRunning = false
     private val pendingClaimConfirmations = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val historyWorkLock = Any()
-    private val pendingHistoryTracks = ArrayList<Pair<Track, Long>>()
+    private val pendingHistoryTracks = ArrayList<Triple<Track, Long, Long>>()
     private var historyWorkerRunning = false
     private lateinit var resources: PlaybackResourceResolver
     private val streamRecovery = android.util.LruCache<String, StreamRecovery>(64)
@@ -406,6 +406,7 @@ class PlaybackService : MediaLibraryService() {
             if (runtimeReady) {
                 callback.updateRadio()
                 PlayerQueue.listening.update(playbackScope, player, queue)
+                similarAutoPlay.update(playbackScope, player, queue)
             }
             if (!playbackServiceDestroyed) handler.postDelayed(this, 3_000L)
         }
@@ -440,6 +441,11 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private val similarAutoPlay = SimilarAutoPlayRefill(
+        enabled = { ::library.isInitialized && SimilarAutoPlaySetting.enabled(library.preferences) },
+        online = ::hasNetwork,
+        listeningFeedActive = { PlayerQueue.listening.isActive },
+    )
     private val sleepTimer = PlaybackSleepTimer(handler, { player },
         pause = { queue.sessionPlayer.pause() }, resetMix = { autoMix?.reset() })
 
@@ -562,6 +568,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun initializePlayback() {
         library = Library(this)
+        QueueHistory.init(library.preferences)
         routes = PlaybackRouteMonitor(this, handler)
         val bus = MixBus()
         player = buildDeck(bus)
@@ -675,6 +682,7 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onEvents(player: Player, events: Player.Events) {
                 PlayerQueue.listening.update(playbackScope, player, queue, events)
+                if (runtimeReady) similarAutoPlay.update(playbackScope, player, queue)
                 if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_AUDIO_SESSION_ID,
                         Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED)) routes.refresh()
                 if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY,
@@ -713,8 +721,9 @@ class PlaybackService : MediaLibraryService() {
                 }
                 if (runtimeReady && player.playbackState == Player.STATE_READY) handler.post(::retryPendingSpatialAdaptation)
                 if (player.isPlaying && events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-                    val track = player.currentMediaItem?.track() ?: return
-                    enqueueHistoryUpdate(track)
+                    val item = player.currentMediaItem ?: return
+                    val track = item.track() ?: return
+                    enqueueHistoryUpdate(track, item.mediaMetadata.extras?.getLong(PLAYBACK_SOURCE_ID) ?: 0L)
                 }
             }
         }
@@ -1008,11 +1017,11 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun enqueueHistoryUpdate(track: Track) {
+    private fun enqueueHistoryUpdate(track: Track, source: Long) {
         val revision = library.historyRevision()
         val shouldStart = synchronized(historyWorkLock) {
-            pendingHistoryTracks.removeAll { it.first.id == track.id }
-            pendingHistoryTracks.add(0, track to revision)
+            pendingHistoryTracks.removeAll { it.first.id == track.id && it.second == source }
+            pendingHistoryTracks.add(0, Triple(track, source, revision))
             if (pendingHistoryTracks.size > PLAYBACK_HISTORY_LIMIT) pendingHistoryTracks.removeAt(pendingHistoryTracks.lastIndex)
             if (historyWorkerRunning) false else {
                 historyWorkerRunning = true
@@ -1034,8 +1043,12 @@ class PlaybackService : MediaLibraryService() {
             if (tracks.isEmpty()) return
             try {
                 val revision = library.historyRevision()
-                val eligible = tracks.filter { it.second == revision }.map { it.first }
-                if (eligible.isNotEmpty()) library.prependHistory(eligible, revision)
+                val eligible = tracks.filter { it.third == revision }
+                if (eligible.isNotEmpty()) {
+                    library.prependHistory(eligible.map { it.first }, revision)
+                    // Cross-playlist queue history, with the source playlist.
+                    eligible.asReversed().forEach { QueueHistory.record(it.first, it.second) }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -2270,6 +2283,7 @@ class PlaybackService : MediaLibraryService() {
         CarDiagnostics.record("service.destroy")
         playbackServiceDestroyed = true
         PlayerQueue.listening.reset()
+        similarAutoPlay.invalidate()
         if (::player.isInitialized) {
             sampleListening()
             listening.finish()

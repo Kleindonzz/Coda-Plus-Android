@@ -328,6 +328,14 @@ fun CodaScreen(
         playerRequested = false
         navigation = navigation.replace(navigation.current.openRelated(entry))
     })
+    // 最近播放 fallback for the player menu's 前往来源歌单.
+    val currentOpenRecents by rememberUpdatedState<() -> Unit>({
+        focus.clearFocus()
+        playerRequested = false
+        settingsRoot = null
+        val recents = PhoneDestination(PhoneTab.Library, PhonePage.History)
+        navigation = navigation.replace(recents).copy(tab = recents.tab)
+    })
     CompositionLocalProvider(
         LocalPluginAction provides remember {
             { id: String?, target: SettingsPage ->
@@ -341,6 +349,7 @@ fun CodaScreen(
         LocalTrackDestination provides remember {
             { entry: CatalogEntry -> currentOpenRelated(entry) }
         },
+        LocalOpenRecents provides remember { { currentOpenRecents() } },
         LocalCodaToasts provides snackbar,
         LocalDesktopLyrics provides rememberDesktopLyrics(),
         LocalPlaybackLoading provides rememberLoadingMotion { model.buffering },

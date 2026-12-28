@@ -124,6 +124,7 @@ internal class LibraryReferences(
             if (failed) return@launch
             historyReader?.cancel()
             recent = emptyList()
+            QueueHistory.clear()
             withContext(Dispatchers.IO) { library.update(Library.HISTORY, emptyList()) }
         }
     }

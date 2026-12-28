@@ -34,22 +34,4 @@ class LibraryAndQueueLayoutTest {
         assertTrue(fitsLibraryShortcutLabels(400f, 2f))
     }
 
-    private val repeated = Track("same", "歌曲", "歌手")
-    private val queue = PlaybackQueue(5, listOf("a", "b", "c", "d", "e").map { QueueSlot(it, repeated) }, "b")
-
-    @Test fun restoresRepeatedOccurrenceAndPartialOffsetAfterReorder() {
-        val upcoming = queue.section(false)
-        assertEquals(1 to 24, upcoming.restoreViewport(true, "b", "d", 24, nearTop = true))
-        val moved = upcoming.copy(slots = upcoming.slots.moving(1, 2))
-        assertEquals(2 to 24, moved.restoreViewport(true, "b", "d", 24, nearTop = true))
-        assertEquals(0 to 0, upcoming.restoreViewport(true, "b", "removed", 24, nearTop = false))
-    }
-
-    @Test fun advancementFollowsPlaybackUnlessBrowsingFurtherAhead() {
-        val advanced = queue.copy(currentId = "c")
-        assertEquals(2 to 0, advanced.restoreViewport(false, "b", "e", 8, nearTop = false))
-        val upcoming = advanced.section(false)
-        assertEquals(0 to 0, upcoming.restoreViewport(true, "b", "e", 8, nearTop = true))
-        assertEquals(1 to 8, upcoming.restoreViewport(true, "b", "e", 8, nearTop = false))
-    }
 }

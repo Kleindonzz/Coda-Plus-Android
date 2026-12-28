@@ -43,7 +43,7 @@ android {
         applicationId = "com.kleindonzz.codaplus.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
+        versionCode = 24
         versionName = "0.1.8-beta.4"
         buildConfigField("String", "COMMIT", "\"$diagnosticCommit\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

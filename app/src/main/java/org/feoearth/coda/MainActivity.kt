@@ -429,6 +429,8 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         private set
     private var chartProvider by mutableStateOf<MusicProvider?>(null)
     private var previewJob: Job? = null
+    private val historyWalk = QueueHistoryWalk()
+    private var historySwitchGeneration = 0L
     private var playlistPlaybackJob: Job? = null
     private var featuredPlaybackJob: Job? = null
     private var playlistPlaybackProvider: MusicProvider? = null
@@ -517,6 +519,10 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         private set
     var showPlayerLyrics by mutableStateOf(library.preferences.getBoolean("player-lyrics-visible", true))
         private set
+    /** Queue lock: leaving and re-entering the player page stays on the
+     * queue until the queue icon is tapped back to the cover. */
+    var queueLocked by mutableStateOf(library.preferences.getBoolean("player-queue-locked", false))
+        private set
     var showTranslation by mutableStateOf(library.preferences.getBoolean("lyrics-translation", true))
         private set
     var showRomanization by mutableStateOf(library.preferences.showLyricRomanization)
@@ -550,6 +556,7 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
     }
 
     init {
+        QueueHistory.init(library.preferences)
         library.preferences.registerOnSharedPreferenceChangeListener(libraryObserver)
         enqueueStartupTasks()
         viewModelScope.launch {
@@ -1462,8 +1469,79 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         }
     }
 
-    internal fun play(tracks: List<Track>, index: Int, source: Long = 0, intent: PlaybackIntent = PlaybackIntent.Normal) {
+    internal fun play(
+        tracks: List<Track>, index: Int, source: Long = 0,
+        intent: PlaybackIntent = PlaybackIntent.Normal, fromHistory: Boolean = false,
+    ) {
+        // A fresh selection ends any previous-button walk through history;
+        // playing a history entry itself must keep the walk alive.
+        if (!fromHistory) {
+            historyWalk.reset()
+            historySwitchGeneration++
+        }
         requests.play(tracks, index, tracks.getOrNull(index)?.playbackProvider) { it.mediaItemFrom(source, intent) }
+    }
+
+    /** Tapping a queue history row plays it directly, switching to the
+     * playlist it was played from. Previous then keeps walking back from
+     * the entries older than it. */
+    internal fun playHistoryEntry(entry: QueueHistoryEntry) {
+        historyWalk.startAt(entry, QueueHistory.entries.value)
+        switchToHistory(entry)
+    }
+
+    private fun switchToHistory(entry: QueueHistoryEntry) {
+        val queue = playbackQueue
+        val currentSlot = queue.slots.getOrNull(queue.currentIndex)
+        // Played from this same list (or an ad-hoc list with no playlist id
+        // that is still the queue): jump within the queue so the upcoming
+        // songs stay as they are.
+        if (entry.source == (currentSlot?.source ?: 0L) || entry.source == 0L) {
+            val occurrences = queue.slots.indices.filter { queue.slots[it].track.id == entry.track.id }
+            val index = occurrences.lastOrNull { it <= queue.currentIndex } ?: occurrences.firstOrNull()
+            if (index != null) {
+                historySwitchGeneration++
+                queueControls.select(queue.slots[index].id)
+                return
+            }
+            if (entry.source == 0L) {
+                play(listOf(entry.track), 0, fromHistory = true)
+                return
+            }
+        }
+        // Another playlist: reload it and start at that song. A playlist
+        // that can no longer be loaded falls back to the song alone rather
+        // than leaving the old queue in place.
+        val provider = entry.track.playbackProvider
+        if (provider == null) {
+            play(listOf(entry.track), 0, entry.source, fromHistory = true)
+            return
+        }
+        // Only the latest switch applies: rapid previous presses (or history
+        // taps) must not let a slower earlier resolve land last.
+        val generation = ++historySwitchGeneration
+        val queueGeneration = queue.generation
+        val playingSlot = queue.currentId
+        viewModelScope.launch {
+            try {
+                val tracks = readCollection(
+                    CatalogEntry(entry.source, "", "", null, CatalogKind.Playlists, provider)).tracks
+                if (generation != historySwitchGeneration ||
+                    playbackQueue.generation != queueGeneration || playbackQueue.currentId != playingSlot) return@launch
+                val index = tracks.indexOfFirst { it.id == entry.track.id }
+                when {
+                    tracks.isEmpty() -> play(listOf(entry.track), 0, entry.source, fromHistory = true)
+                    index >= 0 -> play(tracks, index, entry.source, fromHistory = true)
+                    else -> play(listOf(entry.track) + tracks, 0, entry.source, fromHistory = true)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (generation == historySwitchGeneration) {
+                    play(listOf(entry.track), 0, entry.source, fromHistory = true)
+                }
+            }
+        }
     }
 
     internal fun playDownloads(records: List<OfflineAudioRecord>, index: Int) {
@@ -1530,10 +1608,48 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
     fun previous() {
         if (personalFmPlaying) return
         requests.cancel()
-        controller?.seekToPrevious()
+        // Previous means the song played before this one, across playlists —
+        // not merely the queue slot before it, which is a different song (or
+        // nothing, at a playlist's first song) after switching lists. Radio
+        // feeds keep their own order.
+        val slot = playbackQueue.slots.getOrNull(playbackQueue.currentIndex)
+        if (current == null || slot?.radio != null) {
+            controller?.seekToPrevious()
+            return
+        }
+        if (!QueueHistory.isLoaded) {
+            // Restored session, history not read yet: load it, then go back —
+            // unless the song changed in the meantime.
+            val trackId = current?.id
+            viewModelScope.launch {
+                QueueHistory.awaitLoaded()
+                if (current?.id == trackId && !personalFmPlaying) previousFromHistory()
+            }
+            return
+        }
+        previousFromHistory()
+    }
+
+    private fun previousFromHistory() {
+        val currentId = current?.id ?: return
+        when (val step = historyWalk.next(currentId, QueueHistory.entries.value)) {
+            is PreviousStep.Entry -> switchToHistory(step.entry)
+            is PreviousStep.QueueFallback -> {
+                // No history to walk (or it is exhausted): the queue's own
+                // previous slot, wrapping only on a fresh walk.
+                val index = playbackQueue.currentIndex
+                if (index > 0 || step.wrap && playbackQueue.slots.size > 1) {
+                    controller?.seekToPreviousMediaItem()
+                } else {
+                    controller?.seekTo(0)
+                }
+            }
+        }
     }
 
     fun next() {
+        historyWalk.reset()
+        historySwitchGeneration++
         requests.cancel()
         controller?.seekToNextMediaItem()
     }
@@ -1552,6 +1668,12 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         if (showPlayerLyrics == value) return
         showPlayerLyrics = value
         library.preferences.edit().putBoolean("player-lyrics-visible", value).apply()
+    }
+
+    fun changeQueueLocked(value: Boolean) {
+        if (queueLocked == value) return
+        queueLocked = value
+        library.preferences.edit().putBoolean("player-queue-locked", value).apply()
     }
 
     fun changeLyricTranslation(value: Boolean) {

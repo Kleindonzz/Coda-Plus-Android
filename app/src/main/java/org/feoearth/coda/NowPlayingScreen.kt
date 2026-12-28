@@ -53,7 +53,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -93,7 +92,16 @@ internal fun PlayerScreen(
     val cover = shared.cover
     val globalCover = shared.movesCoverFromDock
     val track = model.current
-    var panel by rememberSaveable { mutableStateOf<NowPlayingPage?>(null) }
+    var panel by rememberSaveable {
+        mutableStateOf<NowPlayingPage?>(if (model.queueLocked) NowPlayingPage.Queue else null)
+    }
+    // Queue lock: re-entering the player page stays on the queue. The
+    // persisted flag wins over any restored panel; an unlocked cover left
+    // over from tapping the queue icon returns to the main page.
+    LaunchedEffect(Unit) {
+        if (model.queueLocked) panel = NowPlayingPage.Queue
+        else if (panel == NowPlayingPage.Cover) panel = null
+    }
     // The panel follows playback. Save visibility only, never a stale copy of the song or its plugin data.
     var showFavorite by rememberSaveable { mutableStateOf(false) }
     var controlActivity by remember { mutableIntStateOf(0) }
@@ -129,21 +137,40 @@ internal fun PlayerScreen(
                         null -> showFavorite = false // A late save during the exit animation must never reopen the panel.
                         NowPlayingPage.Lyrics -> {
                             if (!layout.showsSidePanel) model.changePlayerLyrics(page != NowPlayingPage.Lyrics)
+                            model.changeQueueLocked(false)
                             panel = null
+                            showFavorite = false
+                        }
+                        NowPlayingPage.Queue -> {
+                            // Opening the queue locks it; tapping the queue
+                            // icon again unlocks back to the cover.
+                            if (page == NowPlayingPage.Queue) {
+                                model.changeQueueLocked(false)
+                                panel = NowPlayingPage.Cover
+                            } else {
+                                model.changeQueueLocked(true)
+                                panel = NowPlayingPage.Queue
+                            }
                             showFavorite = false
                         }
                         NowPlayingPage.Favorite -> {
                             showFavorite = !showFavorite && track != null
+                            if (showFavorite) model.changeQueueLocked(false)
                         }
                         else -> {
+                            model.changeQueueLocked(false)
                             panel = requested.takeUnless { it == page }
                             showFavorite = false
                         }
                     }
                 }
-                BackHandler(expanded && (panel != null || showFavorite)) {
+                BackHandler(expanded && (showFavorite || panel != null && panel != NowPlayingPage.Cover)) {
                     focus.clearFocus()
-                    if (showFavorite) showFavorite = false else panel = null
+                    if (showFavorite) showFavorite = false
+                    else {
+                        if (panel == NowPlayingPage.Queue) model.changeQueueLocked(false)
+                        panel = null
+                    }
                 }
                 val touchExploration = rememberTouchExplorationEnabled()
                 val usesLyricsOverlay = layout != NowPlayingLayout.TabletLandscape && page == NowPlayingPage.Lyrics
@@ -536,16 +563,14 @@ private fun PlayerContent(
                 NowPlayingPage.Lyrics -> LyricsPanel(model, track, lyricList, controls)
                 NowPlayingPage.Comments -> SongCommentsColumn(model, track, active = active && visible == page)
                 NowPlayingPage.Queue -> queueState.SaveableStateProvider("queue") {
-                    Column(Modifier.fillMaxSize()) {
-                        val queue by model.queueControls.state.collectAsState()
-                        if (LocalConfiguration.current.smallestScreenWidthDp < 600) {
-                            PhoneQueue(queue, model.queueControls, model.playing, model.sync)
-                        } else {
-                            Text("待播队列", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text("${queue.slots.size} 首歌曲", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                            Box(Modifier.weight(1f)) { QueuePanel(queue, model.queueControls, model.sync) }
-                        }
+                    val queue by model.queueControls.state.collectAsState()
+                    val history by QueueHistory.entries.collectAsState()
+                    val historyRows = remember(history, track?.id) {
+                        queueHistoryDisplay(history, track?.id)
                     }
+                    PhoneQueue(queue, model.queueControls, model.playing, model.sync, historyRows,
+                        onPlayHistory = model::playHistoryEntry,
+                        onRemoveHistory = QueueHistory::remove)
                 }
                 NowPlayingPage.Favorite -> if (track != null) {
                     key(track.id) { FavoritePanel(model, track, onCloseFavorite) }
@@ -647,6 +672,22 @@ internal fun PlayerTrackMenu(
     playbackActions: (@Composable (() -> Unit) -> Unit)? = null,
 ) {
     var menu by remember(track.id) { mutableStateOf(false) }
+    Box {
+        PlayerButton(PlayerIcons.More, PlayerMenu.Actions.title, modifier, selected = menu, tint = tint, glyph = if (hasQualityBadge) 21.dp else 16.5.dp) {
+            menu = true
+        }
+        PlayerTrackMenuPopup(model, track, menu, { menu = it }, openDestination, hasQualityBadge, playbackActions)
+    }
+}
+
+/** The player menu itself, anchored to its parent layout; the mini bar opens
+ * it by long-press instead of through the more button. */
+@Composable
+internal fun PlayerTrackMenuPopup(
+    model: CodaModel, track: Track, menu: Boolean, onMenuChange: (Boolean) -> Unit,
+    openDestination: ((CatalogEntry) -> Unit)? = null, hasQualityBadge: Boolean = true,
+    playbackActions: (@Composable (() -> Unit) -> Unit)? = null,
+) {
     var similar by remember(track.id) { mutableStateOf(false) }
     var manualLyrics by remember(track.id) { mutableStateOf(false) }
     if (similar) SimilarSongsDialog(track, model) { similar = false }
@@ -660,12 +701,8 @@ internal fun PlayerTrackMenu(
         model.lyricFiles.import(track, uri, report)
     }
     var section by remember(track.id) { mutableStateOf(PlayerMenu.Actions) }
-    Box {
-        PlayerButton(PlayerIcons.More, PlayerMenu.Actions.title, modifier, selected = menu, tint = tint, glyph = if (hasQualityBadge) 21.dp else 16.5.dp) {
-            section = PlayerMenu.Actions
-            menu = true
-        }
-        CodaMenu(menu, { menu = false }, section.title, preferAbove = true, width = 236.dp,
+    LaunchedEffect(menu) { if (menu) section = PlayerMenu.Actions }
+        CodaMenu(menu, { onMenuChange(false) }, section.title, preferAbove = true, width = 236.dp,
             contentKey = section, playerMenu = true) {
             val destinations = rememberTrackDestinations(track)
             val artists = destinations.artists
@@ -685,11 +722,11 @@ internal fun PlayerTrackMenu(
             }
             when (section) {
                 PlayerMenu.Actions -> {
-                    playbackActions?.invoke { menu = false }
+                    playbackActions?.invoke { onMenuChange(false) }
                     // The tablet dock has no quality badge of its own.
                     if (!hasQualityBadge && track.localUri == null && track.playbackProvider != null) {
                         CodaMenuItem("音源优选", icon = PlayerIcons.SourceSliders) {
-                            menu = false
+                            onMenuChange(false)
                             sourcePicker = true
                         }
                         CodaMenuDivider()
@@ -698,7 +735,7 @@ internal fun PlayerTrackMenu(
                         icon = PlayerIcons.Lyrics) { section = PlayerMenu.LyricSource }
                     LocalDesktopLyrics.current?.let { desktop ->
                         CodaMenuItem(stringResource(R.string.desktop_lyrics), icon = SettingsIcons.Lyrics, selected = desktop.enabled) {
-                            menu = false
+                            onMenuChange(false)
                             desktop.change(!desktop.enabled)
                         }
                     }
@@ -713,13 +750,13 @@ internal fun PlayerTrackMenu(
                     if (remember(lyricLines) { lyricLines.any { !it.translation.isNullOrBlank() } }) {
                         CodaMenuItem(if (model.showTranslation) "隐藏歌词翻译" else "显示歌词翻译", icon = PlayerIcons.Translation) {
                             model.changeLyricTranslation(!model.showTranslation)
-                            menu = false
+                            onMenuChange(false)
                         }
                     }
                     if (remember(lyricLines) { lyricLines.any { !it.romanization.isNullOrBlank() } }) {
                         CodaMenuItem(if (model.showRomanization) "隐藏罗马音" else "显示罗马音", icon = PlayerIcons.Romanization) {
                             model.changeLyricRomanization(!model.showRomanization)
-                            menu = false
+                            onMenuChange(false)
                         }
                     }
                     CodaMenuDivider()
@@ -730,30 +767,38 @@ internal fun PlayerTrackMenu(
                     if (album != null || hasArtists || similarAvailable) CodaMenuDivider()
                     if (album != null && openDestination != null) {
                         CodaMenuItem("查看专辑", icon = PlayerIcons.AlbumList, subtitle = album.title) {
-                            menu = false
+                            onMenuChange(false)
                             openDestination(album)
                         }
                     }
                     if (hasArtists) CodaMenuItem(PlayerMenu.Artists.title, icon = PlayerIcons.Artist,
                         subtitle = artists.singleOrNull()?.title) {
                         if (artists.size == 1) {
-                            menu = false
+                            onMenuChange(false)
                             openDestination?.invoke(artists.single())
                         } else section = PlayerMenu.Artists
                     }
-                    if (similarAvailable) CodaMenuItem("相似歌曲", icon = PlayerIcons.Note) { menu = false; similar = true }
+                    if (similarAvailable) CodaMenuItem("相似歌曲", icon = PlayerIcons.Note) { onMenuChange(false); similar = true }
 
                     val share = remember(track) { SongShare.from(track) }
-                    if (share != null || hasDownloadActions(model, track)) CodaMenuDivider()
-                    if (share != null) SongShareActions(share) { menu = false }
-                    TrackDownloadActions(model, track, { menu = false }) { downloadPrompt = it }
+                    val sourceState = rememberSourceMenuState(model, track)
+                    val sourceVisible = sourcePlaylistItemVisible(sourceState, openDestination)
+                    val hasDownload = hasDownloadActions(model, track)
+                    if (sourceVisible || share != null || hasDownload || sourceState.removable != null) CodaMenuDivider()
+                    // 前往来源歌单 sits above 复制链接, separated from it by the
+                    // divider; 从当前歌单删除 sits below 下载 at the end.
+                    SourcePlaylistMenuItem(sourceState, openDestination) { onMenuChange(false) }
+                    if (sourceVisible && (share != null || hasDownload || sourceState.removable != null)) CodaMenuDivider()
+                    if (share != null) SongShareActions(share) { onMenuChange(false) }
+                    TrackDownloadActions(model, track, { onMenuChange(false) }) { downloadPrompt = it }
+                    RemoveFromSourcePlaylistMenuItem(model, track, sourceState) { onMenuChange(false) }
                     if (model.personalFmPlaying && track.supportsDislike()) {
                         CodaMenuDivider()
-                        CodaMenuItem("不喜欢这首歌", destructive = true) { menu = false; model.trashRadioSong() }
+                        CodaMenuItem("不喜欢这首歌", destructive = true) { onMenuChange(false); model.trashRadioSong() }
                     }
                 }
                 PlayerMenu.Artists -> artists.forEach { artist ->
-                    CodaMenuItem(artist.title, icon = PlayerIcons.Artist) { menu = false; openDestination?.invoke(artist) }
+                    CodaMenuItem(artist.title, icon = PlayerIcons.Artist) { onMenuChange(false); openDestination?.invoke(artist) }
                 }
                 PlayerMenu.LyricSource -> {
                     val localSources = if (track.localUri == null) emptyList() else listOf(LyricSource.Embedded, LyricSource.Sidecar)
@@ -769,7 +814,7 @@ internal fun PlayerTrackMenu(
                             CodaMenuItem(provider.label, selected = selected,
                                 mark = if (selected) null else provider.provider?.let { PlatformMarks[it] },
                                 enabled = lyricState.sourceEnabled(provider)) {
-                                menu = false
+                                onMenuChange(false)
                                 model.lyricsStore.select(track, provider)
                             }
                         }
@@ -780,16 +825,15 @@ internal fun PlayerTrackMenu(
                         fontSize = 13.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     CodaMenuItem(if (lyricState.choice.source == LyricSource.Automatic) "重新优选" else "刷新所选歌词",
                         icon = Icons.Default.Refresh) {
-                        menu = false
+                        onMenuChange(false)
                         model.lyricsStore.refresh(track)
                     }
-                    CodaMenuItem("手动匹配", icon = Icons.Default.Search) { menu = false; manualLyrics = true }
-                    CodaMenuItem("导入歌词", icon = PlayerIcons.Folder) { menu = false; importLyrics.launch(arrayOf("*/*")) }
+                    CodaMenuItem("手动匹配", icon = Icons.Default.Search) { onMenuChange(false); manualLyrics = true }
+                    CodaMenuItem("导入歌词", icon = PlayerIcons.Folder) { onMenuChange(false); importLyrics.launch(arrayOf("*/*")) }
                 }
-                PlayerMenu.SleepTimer -> SleepTimerOptions(model) { menu = false }
+                PlayerMenu.SleepTimer -> SleepTimerOptions(model) { onMenuChange(false) }
             }
         }
-    }
 }
 
 @Composable
@@ -803,7 +847,8 @@ private fun PlayerUtilityBar(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PlayerButton(PlayerIcons.Comments, "歌曲评论", selected = page == NowPlayingPage.Comments,
                 enabled = enabled && model.current != null, glyph = 20.dp) { select(NowPlayingPage.Comments) }
-            PlayerButton(Icons.AutoMirrored.Filled.List, "待播队列", selected = page == NowPlayingPage.Queue,
+            PlayerButton(Icons.AutoMirrored.Filled.List, if (page == NowPlayingPage.Queue) "显示封面" else "待播队列",
+                selected = page == NowPlayingPage.Queue,
                 enabled = enabled, glyph = 20.dp) { select(NowPlayingPage.Queue) }
             PlayerButton(PlayerIcons.Lyrics, if (page == NowPlayingPage.Lyrics && allowsCover) "显示封面" else "显示歌词",
                 selected = page == NowPlayingPage.Lyrics, enabled = enabled, glyph = 20.dp) { select(NowPlayingPage.Lyrics) }

@@ -168,6 +168,9 @@ internal fun LocalMusicScreen(
         if (localRoot && result != null && !mounted) SideEffect { mounted = true }
         val loadingList = rememberLazyListState()
         val shelfScroll = rememberScrollState()
+        DismissKeyboardOnScroll(list)
+        DismissKeyboardOnScroll(loadingList)
+        DismissKeyboardOnScroll(shelfScroll)
         LazyColumn(Modifier.fillMaxWidth().imePadding(), state = if (result == null && (!localRoot || !mounted)) loadingList else list,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 20.dp)) {
             if (localRoot) {

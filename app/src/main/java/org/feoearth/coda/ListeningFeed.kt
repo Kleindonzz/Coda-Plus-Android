@@ -90,6 +90,9 @@ internal class ListeningQueueContinuation {
     }
 
     private var active: Active? = null
+
+    /** 场景/汽水推荐流续接中：队列由 feed 供给，相似续播不介入。 */
+    val isActive: Boolean get() = active != null
     private var selection: Job? = null
 
     /** A pending replacement can still fail. Keep refilling the playing feed

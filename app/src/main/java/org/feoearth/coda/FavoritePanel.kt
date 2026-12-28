@@ -127,6 +127,7 @@ private fun FavoritePicker(model: CodaModel, track: Track, player: Boolean, clos
             val focus = LocalFocusManager.current
             val scope = rememberCoroutineScope()
             val list = rememberLazyListState()
+            DismissKeyboardOnScroll(list)
             var query by rememberSaveable(track.id) { mutableStateOf("") }
             val filter = query.trim()
             LaunchedEffect(draft) { if (draft != null) list.scrollToItem(0) }

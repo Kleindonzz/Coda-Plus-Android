@@ -7,6 +7,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -67,8 +68,16 @@ internal fun PhoneMiniPlayer(
         Row(Modifier.fillMaxWidth().heightIn(min = height)
             .padding(start = if (compact) 4.dp else 8.dp, end = if (landscape && !compact) 12.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            DockTrackSummary(track, enabled && model.playingPreview, openPlayer, Modifier.weight(1f), shared.motion,
-                capsule = true, compact = compact)
+            var menu by remember(track?.id) { mutableStateOf(false) }
+            Box(Modifier.weight(1f)) {
+                DockTrackSummary(track, enabled && model.playingPreview, openPlayer, Modifier.fillMaxWidth(), shared.motion,
+                    capsule = true, compact = compact,
+                    onLongClick = if (track != null) ({ menu = true }) else null)
+                // Long-pressing the mini bar opens the same menu as the player
+                // page, including 前往来源歌单 / 从当前歌单删除.
+                if (track != null) PlayerTrackMenuPopup(model, track, menu, { menu = it },
+                    openDestination = LocalTrackDestination.current)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(if (landscape && !compact) 10.dp else 0.dp)) {
                 DockTransport(model, enabled, buttonSize = control, iconSize = 20.dp)
             }
@@ -127,13 +136,19 @@ internal fun PlayerMiniSurface(
 @Composable
 internal fun DockTrackSummary(
     track: Track?, preview: Boolean, openPlayer: () -> Unit, modifier: Modifier, motion: PlayerSharedMotion,
-    capsule: Boolean = false, compact: Boolean = false,
+    capsule: Boolean = false, compact: Boolean = false, onLongClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val radius = if (capsule) 6.dp else 7.dp
     val shape = if (capsule) ContinuousArtworkShape(radius) else RoundedCornerShape(radius)
     val artwork = Modifier.size(if (compact) 34.dp else 40.dp)
-    val expand = if (track != null) Modifier.clickable(onClickLabel = stringResource(R.string.nav_open_player), onClick = openPlayer) else Modifier
+    val expand = when {
+        track == null -> Modifier
+        onLongClick != null -> Modifier.combinedClickable(
+            onClickLabel = stringResource(R.string.nav_open_player),
+            onLongClickLabel = "更多播放操作", onLongClick = onLongClick, onClick = openPlayer)
+        else -> Modifier.clickable(onClickLabel = stringResource(R.string.nav_open_player), onClick = openPlayer)
+    }
     Row(modifier.onGloballyPositioned {
         if (track == null) motion.dockSummary = null
         else if (!motion.moving) motion.dockSummary = Rect(it.positionInRoot(), it.size.toSize())

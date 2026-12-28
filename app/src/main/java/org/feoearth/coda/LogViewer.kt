@@ -102,6 +102,7 @@ internal fun LogViewer(
     var paused by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val scroll = rememberLazyListState()
+    DismissKeyboardOnScroll(scroll)
     val copy = rememberLogCopy()
     var lastClear by rememberSaveable { mutableLongStateOf(cleared) }
     var retry by remember { mutableIntStateOf(0) }

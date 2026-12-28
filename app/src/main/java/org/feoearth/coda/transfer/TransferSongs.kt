@@ -152,6 +152,7 @@ internal fun CorrectionList(state: TransferController, edit: Correction, query: 
         if (!state.busy && query.value.isNotBlank()) state.search(query.value)
     }, capsule = true, enabled = !state.busy)
     val scroll = key(edit.suggestions) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    DismissKeyboardOnScroll(scroll)
     LazyColumn(state = scroll) {
         item {
             Heading("来源")

@@ -88,7 +88,14 @@ private fun PlaybackPanelContent(model: CodaModel, panels: TabletPanels, page: T
                 }
             } else {
                 val queue by model.queueControls.state.collectAsState()
-                QueuePanel(queue, model.queueControls, model.sync)
+                val history by QueueHistory.entries.collectAsState()
+                val historyRows = remember(history, model.current?.id) {
+                    queueHistoryDisplay(history, model.current?.id)
+                }
+                QueuePanel(queue, model.queueControls, model.sync, historyRows,
+                    onPlayHistory = model::playHistoryEntry,
+                    onRemoveHistory = QueueHistory::remove,
+                    playing = model.playing)
             }
         }
     }

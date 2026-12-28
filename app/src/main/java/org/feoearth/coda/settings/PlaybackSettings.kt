@@ -4,6 +4,7 @@ package org.feoearth.coda
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +17,8 @@ internal fun PlaybackSettings(model: CodaModel, modifier: Modifier, inset: Dp, b
                 SleepTimerSetting(model)
                 SettingsDivider()
                 PlaybackLoudnessSetting()
+                SettingsDivider()
+                SimilarAutoPlaySettingRow()
             }
         }
         item("quality") { PlaybackQualitySettings(model) }
@@ -74,4 +77,15 @@ private fun SourceSettings(controls: PlaybackSourceControls) {
         SettingsToggle("允许跨平台播放", alternate, controls::setAlternates,
             subtitle = "同时匹配已授权的其他平台，选择最先达到期望音质的同一录音")
     }
+}
+
+@Composable
+private fun SimilarAutoPlaySettingRow() {
+    val context = LocalContext.current
+    val preferences = remember(context) { Library(context).preferences }
+    var enabled by remember(preferences) { mutableStateOf(SimilarAutoPlaySetting.enabled(preferences)) }
+    SettingsToggle("相似推荐续播", enabled, {
+        enabled = it
+        SimilarAutoPlaySetting.set(preferences, it)
+    }, subtitle = "队列播完后自动追加与当前歌曲相似的推荐；电台、循环播放和离线队列除外。")
 }

@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,7 +19,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,133 +58,93 @@ private class QueueDrag(
     val rowTop: Float get() = touchY - grabOffset
 }
 
-private fun LazyListState.target(drag: QueueDrag): Int {
-    val layout = layoutInfo
-    val center = drag.rowTop + drag.rowHeight / 2f + layout.viewportStartOffset
-    val visible = layout.visibleItemsInfo
-    val destination = visible.firstOrNull { center >= it.offset && center < it.offset + it.size }?.index
-        ?: if (center < (visible.firstOrNull()?.offset ?: 0)) visible.firstOrNull()?.index ?: drag.to
-        else visible.lastOrNull()?.index ?: drag.to
-    // Remote sessions trail the queue and can never become a reorder destination.
-    return destination.coerceAtMost(drag.snapshot.slots.lastIndex)
+/** List index of the 正在播放 label: the queue opens anchored here, with
+ * the history above it revealed by scrolling back up. */
+internal fun queueCurrentLabelIndex(historyCount: Int, hasCurrent: Boolean): Int =
+    if (!hasCurrent) 0 else if (historyCount > 0) historyCount + 1 else 0
+
+/** List index of the first upcoming row (after its 即将播放 label). */
+internal fun queueUpcomingStartIndex(historyCount: Int, hasCurrent: Boolean): Int {
+    val before = (if (historyCount > 0) historyCount + 1 else 0) + if (hasCurrent) 2 else 0
+    return before + 1
 }
 
 @Composable
-internal fun PhoneQueue(queue: PlaybackQueue, controls: PlaybackQueueControls, playing: Boolean, sync: DeviceSync) {
-    val index = remember(queue) { queue.currentIndex }
-    val sections = rememberSaveableStateHolder()
-    var historyFor by rememberSaveable { mutableStateOf<String?>(null) }
-    val played = historyFor == queue.currentId && index > 0
-    LaunchedEffect(queue.currentId) { if (!played) historyFor = null }
-    val section = remember(queue, played) { queue.section(played) }
-    val current = queue.slots.getOrNull(index)
+internal fun PhoneQueue(
+    queue: PlaybackQueue, controls: PlaybackQueueControls, playing: Boolean, sync: DeviceSync,
+    historyRows: List<QueueHistoryEntry>,
+    onPlayHistory: (QueueHistoryEntry) -> Unit,
+    onRemoveHistory: (QueueHistoryEntry) -> Unit,
+) {
+    val upcomingCount = (queue.slots.size - queue.currentIndex - 1).coerceAtLeast(0)
     Column(Modifier.fillMaxSize()) {
-        if (current != null) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayingIndicator(playing, tint = Color.White)
-                Text("正在播放", fontSize = 13.sp, color = Color.White.copy(.72f))
-                Text(current.track.title, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                val menu = rememberCodaMenuState(current.id)
-                Box {
-                    IconButton({ menu.open() }, Modifier.size(48.dp)) { Icon(PlayerIcons.More, "正在播放的歌曲操作") }
-                    CodaMenu(menu, "正在播放的歌曲操作") {
-                        CodaMenuItem("移出队列", destructive = true) { menu.dismiss(); controls.remove(current.id) }
-                    }
-                }
-            }
+        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+            Text("待播清单", fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (historyRows.isNotEmpty()) "历史 ${historyRows.size} 首 · 待播 $upcomingCount 首"
+                else "$upcomingCount 首歌曲",
+                color = Color.White.copy(.66f), fontSize = 13.sp, lineHeight = 17.sp,
+            )
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val compact = maxWidth.value < 260f * LocalDensity.current.fontScale
-            val count = "${section.slots.size} 首"
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (played) "已播放" else "待播清单", fontSize = 20.sp,
-                        lineHeight = 24.sp, fontWeight = FontWeight.Bold)
-                    if (compact) Text(count, color = Color.White.copy(.66f), fontSize = 13.sp, lineHeight = 17.sp)
-                }
-                if (!compact) Text(count, color = Color.White.copy(.66f), fontSize = 13.sp)
-                if (index > 0) TextButton({ historyFor = if (played) null else queue.currentId }) {
-                    Text(if (played) "返回待播" else if (compact) "已播放" else "已播放 $index", color = Color.White)
-                }
-            }
-        }
-        if (current != null && section.slots.isEmpty() && sync.offers.isEmpty()) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text("没有待播歌曲") }
-        } else sections.SaveableStateProvider(played) {
-            Box(Modifier.weight(1f)) { QueuePanel(section, controls, sync, original = queue) }
+        Box(Modifier.weight(1f)) {
+            QueuePanel(queue, controls, sync, historyRows, onPlayHistory, onRemoveHistory, playing)
         }
     }
 }
 
-// A song can occur repeatedly. Restore the occurrence, and keep the exact
-// pixel offset even near the top unless playback has advanced since leaving.
-internal fun PlaybackQueue.restoreViewport(
-    section: Boolean, previousCurrent: String?, anchor: String?, offset: Int, nearTop: Boolean,
-): Pair<Int, Int> {
-    if (previousCurrent == currentId || (section && !nearTop)) {
-        val index = slots.indexOfFirst { it.id == anchor }
-        if (index >= 0) return index to offset
-    }
-    return (if (section) 0 else currentIndex.coerceAtLeast(0)) to 0
-}
-
+/** One continuous list: cross-playlist history above, the current song,
+ * then the upcoming songs. It opens anchored at the current song (no
+ * scroll animation) and never scrolls itself when playback advances —
+ * the listener's place in the list is theirs. */
 @Composable
-private fun rememberQueueList(queue: PlaybackQueue, section: Boolean): LazyListState {
-    val saver = listSaver<LazyListState, Any?>(
-        save = { list ->
-            val index = list.firstVisibleItemIndex
-            listOf(queue.currentId, queue.slots.getOrNull(index)?.id, list.firstVisibleItemScrollOffset, index <= 1)
-        },
-        restore = {
-            val (index, offset) = queue.restoreViewport(section, it[0] as String?, it[1] as String?, it[2] as Int, it[3] as Boolean)
-            LazyListState(index, offset)
-        },
-    )
-    return rememberSaveable(saver = saver) {
-        LazyListState(if (section) 0 else queue.currentIndex.coerceAtLeast(0))
-    }
-}
+internal fun QueuePanel(
+    queue: PlaybackQueue, controls: PlaybackQueueControls, sync: DeviceSync,
+    historyRows: List<QueueHistoryEntry> = emptyList(),
+    onPlayHistory: (QueueHistoryEntry) -> Unit = {},
+    onRemoveHistory: (QueueHistoryEntry) -> Unit = {},
+    playing: Boolean = false,
+) {
+    val currentIndex = queue.currentIndex
+    val current = queue.slots.getOrNull(currentIndex)
+    val upcomingBase = if (currentIndex >= 0) currentIndex + 1 else 0
+    val upcoming = remember(queue) { queue.slots.drop(upcomingBase) }
+    val upcomingQueue = remember(queue) { PlaybackQueue(queue.generation, upcoming, queue.currentId) }
+    val upcomingStart = queueUpcomingStartIndex(historyRows.size, current != null)
 
-@Composable
-internal fun QueuePanel(queue: PlaybackQueue, controls: PlaybackQueueControls, sync: DeviceSync, original: PlaybackQueue? = null) {
-    if (queue.slots.isEmpty()) {
-        LazyColumn {
-            item {
-                Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) {
-                    Text(if (original?.currentId != null) "没有待播歌曲" else "播放队列是空的")
-                }
-            }
-            playbackHandoffList(sync)
-        }
-        return
-    }
-    val list = rememberQueueList(queue, section = original != null)
-    var previousCurrent by remember { mutableStateOf(queue.currentId) }
-    LaunchedEffect(queue.currentId) {
-        if (previousCurrent == queue.currentId) return@LaunchedEffect
-        previousCurrent = queue.currentId
-        if (original == null) list.scrollToItem(queue.currentIndex.coerceAtLeast(0))
-        else if (list.firstVisibleItemIndex <= 1) list.scrollToItem(0)
-    }
+    // Anchored once, when the panel opens. Track changes must not drag the
+    // list along, so nothing scrolls this state afterwards.
+    val list = remember { LazyListState(queueCurrentLabelIndex(historyRows.size, current != null)) }
+
     val latestQueue by rememberUpdatedState(queue)
+    val latestUpcomingStart by rememberUpdatedState(upcomingStart)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val edge = with(LocalDensity.current) { 56.dp.toPx() }
     var drag by remember { mutableStateOf<QueueDrag?>(null) }
     val active = drag?.takeIf { it.snapshot.generation == queue.generation && it.snapshot.currentId == queue.currentId }
-    val rows = remember(queue, active?.from, active?.to) {
-        if (active == null) queue.slots else queue.preview(active.from, active.to)
+    val rows = remember(upcomingQueue, active?.from, active?.to) {
+        if (active == null) upcoming else upcomingQueue.preview(active.from, active.to)
     }
-    fun commitMove(move: QueueMove) {
+
+    fun targetUpcoming(gesture: QueueDrag): Int {
+        val layout = list.layoutInfo
+        val center = gesture.rowTop + gesture.rowHeight / 2f + layout.viewportStartOffset
+        val visible = layout.visibleItemsInfo
+        val destination = visible.firstOrNull { center >= it.offset && center < it.offset + it.size }?.index
+            ?: if (center < (visible.firstOrNull()?.offset ?: 0)) visible.firstOrNull()?.index ?: 0
+            else visible.lastOrNull()?.index ?: 0
+        // History and the current song can never become a reorder destination.
+        return (destination - latestUpcomingStart).coerceIn(0, (upcoming.size - 1).coerceAtLeast(0))
+    }
+
+    fun commitMove(from: Int, to: Int) {
         // Advancing playback changes section boundaries without changing queue generation.
-        controls.move(if (original != null) move.copy(expectedCurrent = queue.currentId) else move)
+        queue.move(upcomingBase + from, upcomingBase + to)
+            ?.copy(expectedCurrent = queue.currentId)?.let(controls::move)
     }
     fun keepViewport() = list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
 
     fun preview(gesture: QueueDrag) {
-        val destination = list.target(gesture)
+        val destination = targetUpcoming(gesture)
         if (destination != gesture.to) {
             // Keep the viewport anchored to its position as row keys move.
             keepViewport()
@@ -204,12 +160,12 @@ internal fun QueuePanel(queue: PlaybackQueue, controls: PlaybackQueueControls, s
             val now = withFrameNanos { it }
             val elapsed = ((now - lastFrame) / 1_000_000_000f).coerceIn(0f, .05f)
             lastFrame = now
-            val current = drag ?: break
+            val gesture = drag ?: break
             val height = list.layoutInfo.viewportSize.height
             val band = minOf(edge, height / 3f)
             if (band <= 0f) continue
-            val top = ((band - current.touchY) / band).coerceIn(0f, 1f)
-            val bottom = ((current.touchY - (height - band)) / band).coerceIn(0f, 1f)
+            val top = ((band - gesture.touchY) / band).coerceIn(0f, 1f)
+            val bottom = ((gesture.touchY - (height - band)) / band).coerceIn(0f, 1f)
             val step = (bottom - top) * band * 12f * elapsed
             if (step != 0f && list.scrollBy(step) != 0f) {
                 drag?.let(::preview)
@@ -223,13 +179,16 @@ internal fun QueuePanel(queue: PlaybackQueue, controls: PlaybackQueueControls, s
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val snapshot = latestQueue
             val distanceFromEnd = if (rtl) down.position.x else size.width - down.position.x
-            if (snapshot.slots.size < 2 || distanceFromEnd > HandleWidth.toPx()) return@awaitEachGesture
+            val base = if (snapshot.currentIndex >= 0) snapshot.currentIndex + 1 else 0
+            val section = PlaybackQueue(snapshot.generation, snapshot.slots.drop(base), snapshot.currentId)
+            if (section.slots.size < 2 || distanceFromEnd > HandleWidth.toPx()) return@awaitEachGesture
             val layout = list.layoutInfo
             val startY = down.position.y + layout.viewportStartOffset
             val row = layout.visibleItemsInfo.firstOrNull { startY >= it.offset && startY < it.offset + it.size }
                 ?: return@awaitEachGesture
-            if (row.index !in snapshot.slots.indices) return@awaitEachGesture
-            val gesture = QueueDrag(snapshot, row.index, down.position.y, startY - row.offset, row.size)
+            val from = row.index - latestUpcomingStart
+            if (from !in section.slots.indices) return@awaitEachGesture
+            val gesture = QueueDrag(section, from, down.position.y, startY - row.offset, row.size)
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -240,10 +199,10 @@ internal fun QueuePanel(queue: PlaybackQueue, controls: PlaybackQueueControls, s
                         drag?.let { finished ->
                             touch.consume()
                             finished.touchY = touch.position.y
-                            val destination = list.target(finished)
+                            val destination = targetUpcoming(finished)
                             if (destination != finished.from) {
                                 keepViewport()
-                                snapshot.move(finished.from, destination)?.let(::commitMove)
+                                commitMove(finished.from, destination)
                             }
                         }
                         break
@@ -264,57 +223,133 @@ internal fun QueuePanel(queue: PlaybackQueue, controls: PlaybackQueueControls, s
             Modifier.fillMaxSize(), state = list,
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
-            itemsIndexed(rows, key = { _, slot -> slot.id }) { index, slot ->
-                val picked = active?.snapshot?.slots?.get(active.from)?.id == slot.id
-                val menu = rememberCodaMenuState()
-                QueueRow(slot.track, queue.currentId == slot.id,
-                    Modifier.codaPlacement(this)
-                        .then(if (picked) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier),
-                    moving = active != null, canReorder = rows.size > 1,
-                    onPlay = { controls.select(slot.id) },
-                    onLongClick = { if (active == null) menu.open() },
-                    actions = {
-                        Box {
-                            IconButton(onClick = { menu.open() }, enabled = active == null) {
-                                Icon(if (original == null) Icons.Default.MoreVert else PlayerIcons.More, "待播操作")
-                            }
-                            CodaMenu(menu, "待播操作", anchorVisible = active == null, width = 178.dp) {
-                                if (original != null) {
-                                    val next = original.nextMove(slot.id)
-                                    CodaMenuItem("下一首播放", icon = PlayerIcons.Next, enabled = next != null) {
-                                        menu.dismiss()
-                                        next?.let(::commitMove)
+            if (historyRows.isNotEmpty()) {
+                item(key = "label:history") { QueueSectionLabel("历史播放") }
+                itemsIndexed(historyRows, key = { _, entry -> "history:${entry.identity}" }) { _, entry ->
+                    val menu = rememberCodaMenuState()
+                    QueueRow(entry.track, current = false,
+                        Modifier.codaPlacement(this).alpha(.62f),
+                        moving = active != null, canReorder = false,
+                        onPlay = { onPlayHistory(entry) },
+                        onLongClick = { if (active == null) menu.open() },
+                        actions = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box {
+                                    IconButton(onClick = { menu.open() }, enabled = active == null) {
+                                        Icon(PlayerIcons.More, "历史歌曲操作")
+                                    }
+                                    CodaMenu(menu, "历史歌曲操作", anchorVisible = active == null, width = 178.dp) {
+                                        CodaMenuItem("播放", icon = PlayerIcons.Play) {
+                                            menu.dismiss()
+                                            onPlayHistory(entry)
+                                        }
+                                        CodaMenuDivider()
+                                        CodaMenuItem("从历史移除", icon = Icons.Default.Close, destructive = true) {
+                                            menu.dismiss()
+                                            onRemoveHistory(entry)
+                                        }
                                     }
                                 }
-                                CodaMenuItem("上移", icon = Icons.Default.KeyboardArrowUp, enabled = index > 0) {
-                                    menu.dismiss()
-                                    queue.move(index, index - 1)?.let(::commitMove)
+                                Spacer(Modifier.width(HandleWidth))
+                            }
+                        },
+                    )
+                }
+            }
+            if (current != null) {
+                item(key = "label:current") { QueueSectionLabel("正在播放") }
+                item(key = "current:${current.id}") {
+                    val menu = rememberCodaMenuState()
+                    QueueRow(current.track, current = true,
+                        Modifier.codaPlacement(this),
+                        moving = active != null, canReorder = false,
+                        onPlay = {},
+                        onLongClick = { if (active == null) menu.open() },
+                        actions = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PlayingIndicator(playing, tint = Color.White)
+                                Box {
+                                    IconButton(onClick = { menu.open() }, enabled = active == null) {
+                                        Icon(PlayerIcons.More, "正在播放的歌曲操作")
+                                    }
+                                    CodaMenu(menu, "正在播放的歌曲操作", anchorVisible = active == null, width = 178.dp) {
+                                        CodaMenuItem("移出队列", icon = Icons.Default.Close, destructive = true) {
+                                            menu.dismiss()
+                                            controls.remove(current.id)
+                                        }
+                                    }
                                 }
-                                CodaMenuItem("下移", icon = Icons.Default.KeyboardArrowDown, enabled = index < rows.lastIndex) {
-                                    menu.dismiss()
-                                    queue.move(index, index + 1)?.let(::commitMove)
+                                Spacer(Modifier.width(HandleWidth))
+                            }
+                        },
+                    )
+                }
+            }
+            if (rows.isNotEmpty()) {
+                item(key = "label:upcoming") { QueueSectionLabel("即将播放") }
+                itemsIndexed(rows, key = { _, slot -> "upcoming:${slot.id}" }) { index, slot ->
+                    val picked = active?.snapshot?.slots?.get(active.from)?.id == slot.id
+                    val menu = rememberCodaMenuState()
+                    QueueRow(slot.track, current = false,
+                        Modifier.codaPlacement(this)
+                            .then(if (picked) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier),
+                        moving = active != null, canReorder = true,
+                        onPlay = { controls.select(slot.id) },
+                        onLongClick = { if (active == null) menu.open() },
+                        actions = {
+                            Box {
+                                IconButton(onClick = { menu.open() }, enabled = active == null) {
+                                    Icon(PlayerIcons.More, "待播操作")
                                 }
-                                CodaMenuDivider()
-                                CodaMenuItem(if (original == null) "移出待播" else "移出队列", icon = Icons.Default.Close, destructive = true) {
-                                    menu.dismiss()
-                                    controls.remove(slot.id)
+                                CodaMenu(menu, "待播操作", anchorVisible = active == null, width = 178.dp) {
+                                    val next = queue.nextMove(slot.id)
+                                    CodaMenuItem("下一首播放", icon = PlayerIcons.Next, enabled = next != null) {
+                                        menu.dismiss()
+                                        next?.let(controls::move)
+                                    }
+                                    CodaMenuItem("上移", icon = Icons.Default.KeyboardArrowUp, enabled = index > 0) {
+                                        menu.dismiss()
+                                        commitMove(index, index - 1)
+                                    }
+                                    CodaMenuItem("下移", icon = Icons.Default.KeyboardArrowDown, enabled = index < rows.lastIndex) {
+                                        menu.dismiss()
+                                        commitMove(index, index + 1)
+                                    }
+                                    CodaMenuDivider()
+                                    CodaMenuItem("移出队列", icon = Icons.Default.Close, destructive = true) {
+                                        menu.dismiss()
+                                        controls.remove(slot.id)
+                                    }
                                 }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
+            } else {
+                item(key = "empty") {
+                    Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) {
+                        Text(if (current != null) "没有待播歌曲" else "播放队列是空的")
+                    }
+                }
             }
             playbackHandoffList(sync)
         }
         if (active != null) {
             val slot = active.snapshot.slots[active.from]
-            QueueRow(slot.track, queue.currentId == slot.id,
+            QueueRow(slot.track, current = false,
                 Modifier.zIndex(1f).graphicsLayer { translationY = active.rowTop }
                     .shadow(5.dp, QueueShape).clearAndSetSemantics {},
                 moving = true, canReorder = true, onPlay = {},
                 actions = { Spacer(Modifier.width(48.dp)) }, lifted = true)
         }
     }
+}
+
+@Composable
+private fun QueueSectionLabel(text: String) {
+    Text(text, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+        fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
+        color = Color.White.copy(.45f))
 }
 
 @OptIn(ExperimentalFoundationApi::class)

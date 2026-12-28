@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -120,18 +121,22 @@ internal fun ManualLyricsDialog(model: CodaModel, track: Track, close: () -> Uni
             searching -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).size(22.dp))
             error -> Text("搜索失败，请重试")
             results.isEmpty() -> Text("未找到歌曲")
-            else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                items(results, key = { it.recording.id }) { hit ->
-                    val found = hit.recording
-                    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                        if (binding != null && binding == store.storageId) store.select(track, hit.source, found)
-                        close()
-                    }.heightIn(min = 55.dp).padding(vertical = 7.dp)) {
-                        Text(found.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val details = listOfNotNull(found.artist.takeIf(String::isNotBlank), found.album.takeIf(String::isNotBlank),
-                            found.duration.takeIf { it > 0 }?.let { String.format(Locale.ROOT, "%d:%02d", it / 60_000, it / 1_000 % 60) })
-                        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else -> {
+                val resultsState = rememberLazyListState()
+                DismissKeyboardOnScroll(resultsState)
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), state = resultsState) {
+                    items(results, key = { it.recording.id }) { hit ->
+                        val found = hit.recording
+                        Column(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                            if (binding != null && binding == store.storageId) store.select(track, hit.source, found)
+                            close()
+                        }.heightIn(min = 55.dp).padding(vertical = 7.dp)) {
+                            Text(found.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val details = listOfNotNull(found.artist.takeIf(String::isNotBlank), found.album.takeIf(String::isNotBlank),
+                                found.duration.takeIf { it > 0 }?.let { String.format(Locale.ROOT, "%d:%02d", it / 60_000, it / 1_000 % 60) })
+                            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }

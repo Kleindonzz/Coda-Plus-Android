@@ -492,6 +492,7 @@ internal fun LibraryCollections(
 
     val focusStore = LocalCoverFlowFocusStore.current
     val wallScroll = rememberLazyListState()
+    DismissKeyboardOnScroll(wallScroll)
 
     LaunchedEffect(visible, providers, model.musicAccounts.directory.order, model.subscriptionSessionVersion) {
         if (visible && hasLibrary) model.aggregateCollections.refresh()
