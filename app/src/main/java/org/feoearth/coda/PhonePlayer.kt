@@ -94,13 +94,15 @@ internal fun PhoneDock(
                 }
                 BottomBarStyle.Safari -> Row(Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DockCircleButton(PhoneTab.Home.icon, PhoneTab.Home.title, selected = selected == PhoneTab.Home) {
-                        if (selected == PhoneTab.Home) DockScrollState.expand() else onTab(PhoneTab.Home)
+                    DockCircleButton(PhoneTab.Home.icon, PhoneTab.Home.title, selected = selected == PhoneTab.Home,
+                        tab = PhoneTab.Home) {
+                        onTab(PhoneTab.Home)
                     }
                     Box(Modifier.weight(1f)) {
                         SafariCapsule(model, shared, openPlayer, openExplore = { onTab(PhoneTab.Explore) })
                     }
-                    DockCircleButton(PhoneTab.Library.icon, PhoneTab.Library.title, selected = selected == PhoneTab.Library) {
+                    DockCircleButton(PhoneTab.Library.icon, PhoneTab.Library.title, selected = selected == PhoneTab.Library,
+                        tab = PhoneTab.Library) {
                         onTab(PhoneTab.Library)
                     }
                 }
@@ -110,26 +112,44 @@ internal fun PhoneDock(
 }
 
 @Composable
-private fun DockCircleButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun DockCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean,
+    tab: PhoneTab? = null, onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     FloatingGlassSurface(Modifier.size(52.dp), shape = CircleShape, sampleSurface = true) {
         IconButton(onClick = onClick, modifier = Modifier.fillMaxSize()) {
-            Icon(icon, label, Modifier.size(24.dp),
+            Icon(icon, label, Modifier.size(24.dp).then(if (tab != null) Modifier.tabBounce(tab) else Modifier),
                 tint = if (selected) colors.primary else colors.onSurface.copy(alpha = .8f))
         }
     }
 }
 
 /**
- * Safari 风格中间播放胶囊：封面+歌名+歌手+播放/暂停。
+ * Safari 风格中间播放胶囊：封面+歌名+歌手+播放/暂停+下一首。
  * 点按进播放页；上划进探索；左滑下一首、右滑上一首。
+ *
+ * 胶囊同时注册为共享封面/元素的 dock 端点（与原始底栏的迷你栏一致）：
+ * 否则全局封面 overlay 找不到迷你锚点，下滑关闭播放页时封面会停在
+ * 全屏/面板位置直到弹簧完全结束，形成约 1 秒的封面残留。
  */
 @Composable
 private fun SafariCapsule(model: CodaModel, shared: PlayerSharedLayout, openPlayer: () -> Unit, openExplore: () -> Unit) {
     val track = model.current
     val density = LocalDensity.current
-    FloatingGlassSurface(Modifier.fillMaxWidth().heightIn(min = 52.dp), sampleSurface = true) {
+    val motion = shared.motion
+    FloatingGlassSurface(Modifier.fillMaxWidth().heightIn(min = 52.dp).onGloballyPositioned {
+        if (shared.hasDock) {
+            val anchor = PlayerDockAnchor(Rect(it.positionInRoot(), it.size.toSize()), shared.window)
+            if (anchor.fits(shared.window)) motion.dock = anchor
+            shared.cover.dockViewport = it
+        }
+    }, sampleSurface = true) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+            .graphicsLayer {
+                // 与迷你栏一致：展开过程中胶囊内容让位给共享元素 overlay。
+                if (shared.usesSharedBounds) alpha = motion.frame.miniContentAlpha
+            }
             .pointerInput(track?.id) {
                 var dx = 0f; var dy = 0f
                 detectDragGestures(
@@ -148,14 +168,24 @@ private fun SafariCapsule(model: CodaModel, shared: PlayerSharedLayout, openPlay
             verticalAlignment = Alignment.CenterVertically) {
             var menu by remember(track?.id) { mutableStateOf(false) }
             Box(Modifier.weight(1f)) {
-                DockTrackSummary(track, track != null && model.playingPreview, openPlayer, Modifier.fillMaxWidth(),
-                    shared.motion, capsule = true, compact = true, lyricText = dockLyricText(model),
-                    onLongClick = if (track != null) ({ menu = true }) else null)
+                CompositionLocalProvider(
+                    LocalPlayerEndpoint provides if (track != null) PlayerEndpoint(shared, mini = true) else null,
+                    LocalCoverEndpoint provides if (track != null && shared.movesCoverFromDock)
+                        CoverEndpoint(shared.cover, CoverSlot.Mini) else null,
+                ) {
+                    DockTrackSummary(track, track != null && model.playingPreview, openPlayer, Modifier.fillMaxWidth(),
+                        shared.motion, capsule = true, compact = true, lyricText = dockLyricText(model),
+                        onLongClick = if (track != null) ({ menu = true }) else null)
+                }
                 if (track != null) PlayerTrackMenuPopup(model, track, menu, { menu = it },
                     openDestination = LocalTrackDestination.current)
             }
             IconButton(onClick = model::togglePlay, enabled = track != null, modifier = Modifier.size(42.dp)) {
                 TransportGlyph(model.playbackRequested, null, 24.dp, LocalContentColor.current, 20.dp, 2.dp)
+            }
+            IconButton(onClick = model::next, enabled = track != null, modifier = Modifier.size(42.dp)) {
+                Icon(PlayerIcons.Next, stringResource(R.string.media_next), Modifier.size(24.dp),
+                    tint = LocalContentColor.current.copy(alpha = if (track != null) 1f else .38f))
             }
         }
     }
@@ -336,7 +366,7 @@ private fun DockTab(tab: PhoneTab, selected: Boolean, dragging: Boolean, interac
     Column(modifier.heightIn(min = 56.dp).clip(CircleShape)
         .selectable(selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-        Icon(tab.icon, null, Modifier.size(if (tab == PhoneTab.Library) 26.dp else 23.dp), tint = tint)
+        Icon(tab.icon, null, Modifier.size(if (tab == PhoneTab.Library) 26.dp else 23.dp).tabBounce(tab), tint = tint)
         Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 10.sp, lineHeight = 13.sp, color = tint, fontWeight = FontWeight.SemiBold)
     }
 }

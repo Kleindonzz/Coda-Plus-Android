@@ -106,7 +106,7 @@ internal fun FeaturedCard(
                 FeaturedLabel(visibleHeadline, 17, 20, 1f, FontWeight.SemiBold)
                 FeaturedLabel(visibleDetail, 14, 17, .95f)
             }
-            FeaturedPlayButton(palette[2], Modifier.align(Alignment.BottomEnd), onPlay)
+            FeaturedPlayButton(Modifier.align(Alignment.BottomEnd), onPlay)
         }
         CodaMenu(menu, "$visibleHeadline 操作") {
             CodaMenuItem("播放", PlayerIcons.Play) {
@@ -173,19 +173,18 @@ private fun FeaturedMark(provider: MusicProvider, modifier: Modifier) {
 }
 
 @Composable
-private fun FeaturedPlayButton(tint: Color, modifier: Modifier, onPlay: () -> Unit) {
-    Box(
-        modifier
-            .padding(9.dp)
-            .size(36.dp)
-            .clickable(null, pressIndication(PressFeedback.Action), role = Role.Button, onClick = onPlay, onClickLabel = "播放")
-            .shadow(6.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(.2f), spotColor = Color.Black.copy(.2f))
-            .clip(CircleShape)
-            .background(Color.White)
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(PlayerIcons.Play, null, Modifier.size(14.dp).offset(x = 1.dp), tint = tint)
+private fun FeaturedPlayButton(modifier: Modifier, onPlay: () -> Unit) {
+    // 与其余专辑/歌单封面一致：右下角半透明液态玻璃播放按钮。
+    CompatibleGlassSurface(modifier.padding(9.dp).size(36.dp), shape = CircleShape,
+        scene = inlineGlassScene, interactive = true, blocksTouches = true) {
+        Box(
+            Modifier.fillMaxSize()
+                .clickable(null, pressIndication(PressFeedback.Action), role = Role.Button, onClick = onPlay, onClickLabel = "播放")
+                .clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(PlayerIcons.Play, null, Modifier.size(14.dp).offset(x = 1.dp), tint = Color.White)
+        }
     }
 }
 

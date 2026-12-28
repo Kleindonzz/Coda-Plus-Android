@@ -27,6 +27,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +51,33 @@ import java.util.Locale
 // Coda's shared cover and track layout metrics from DesignSystem/Theme.swift.
 internal val CatalogCoverSize = 178.dp
 internal val CatalogCoverRadius = 22.dp
+
+/**
+ * 专辑 / 歌单封面右下角播放按钮的统一动作，由顶层注入
+ * （CodaModel.playFeaturedCollection：有缓存直接播，否则拉取曲目后播）。
+ * 未注入时封面不显示播放按钮。
+ */
+internal val LocalCoverPlayAction = compositionLocalOf<((CatalogEntry) -> Unit)?> { null }
+
+/** 封面右下角半透明液态玻璃播放按钮。平台标识在左上/右上，标题在封面下方，均不遮挡。 */
+@Composable
+internal fun CoverPlayButton(
+    entry: CatalogEntry, modifier: Modifier = Modifier, size: Dp = 38.dp,
+    onPlay: (() -> Unit)? = null,
+) {
+    val play = LocalCoverPlayAction.current
+    if (onPlay == null && play == null) return
+    if (entry.kind != CatalogKind.Albums && entry.kind != CatalogKind.Playlists) return
+    CompatibleGlassSurface(modifier.padding(8.dp).size(size), shape = CircleShape,
+        scene = inlineGlassScene, interactive = true, blocksTouches = true) {
+        Box(Modifier.fillMaxSize().clickable(null, pressIndication(PressFeedback.Action),
+            role = Role.Button, onClickLabel = "播放${entry.title}") { onPlay?.invoke() ?: play?.invoke(entry) },
+            contentAlignment = Alignment.Center) {
+            Icon(PlayerIcons.Play, null, Modifier.size(size * .42f).offset(x = 1.dp),
+                tint = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
 
 internal fun catalogInset(wide: Boolean) = if (wide) 24.dp else 20.dp
 
@@ -148,6 +176,7 @@ internal fun CatalogCoverCard(
     versions: (@Composable () -> Unit)? = null,
     showVersions: (() -> Unit)? = null,
     coverRadius: Dp = CatalogCoverRadius,
+    showPlayButton: Boolean = true,
 ) {
     val artist = entry.kind == CatalogKind.Artists
     val visibleEntry = remember(entry) {
@@ -163,9 +192,11 @@ internal fun CatalogCoverCard(
             onLongClickLabel = "跨平台版本", onLongClick = showVersions),
         horizontalAlignment = if (artist) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
             Artwork(coverTrack, Modifier.fillMaxSize(), coverRadius, circular = artist, continuous = homeStyle)
             versions?.invoke()
+            if (showPlayButton) CoverPlayButton(entry, Modifier.align(Alignment.BottomEnd),
+                size = (maxWidth * .24f).coerceIn(30.dp, 42.dp))
             if (homeStyle) Box(Modifier.matchParentSize().border(
                 .5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), if (artist) CircleShape else ContinuousArtworkShape(coverRadius),
             ))

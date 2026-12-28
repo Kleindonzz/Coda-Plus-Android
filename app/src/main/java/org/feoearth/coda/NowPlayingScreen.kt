@@ -297,7 +297,7 @@ private fun PhoneLandscapePlayer(
             Box(Modifier.width(plan.panelWidth).fillMaxHeight()) {
                 val controls = if (hasLyrics) plan.lyricInsets(collapsed) else LyricControlsInsets()
                 PlayerContent(model, track, page, lyricList, { selectPage(null) },
-                    Modifier.fillMaxSize(), controls, plan.metrics)
+                    Modifier.fillMaxSize(), controls, plan.metrics, onOpenCover = { selectPage(NowPlayingPage.Cover) })
                 FloatingPlaybackControls(model, page, selectPage, plan.controlsWidth, plan.metrics, allowsCover = false,
                     annotationSpace = plan.contentHeight - plan.overlayHeight, collapsed, qualityMenu, onQualityMenuChange, onControlPress, Modifier.fillMaxSize())
             }
@@ -444,7 +444,7 @@ private fun TabletLandscapePlayer(
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(end = plan.trailingInset)) {
                 PlayerContent(model, track, page, lyricList,
-                    { selectPage(null) }, Modifier.weight(1f))
+                    { selectPage(null) }, Modifier.weight(1f), onOpenCover = { selectPage(NowPlayingPage.Cover) })
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.CenterEnd) {
                     LyricAnnotationButtons(model, page == NowPlayingPage.Lyrics, Modifier)
@@ -530,7 +530,8 @@ private fun PortraitPlayerContent(
                     Spacer(Modifier.height(if (plan.narrow) 8.dp else 16.dp))
                     PlayerContent(model, track, displayed, lyricList, { selectPage(null) },
                         Modifier.width(plan.controlsWidth).weight(1f).playerPageBody(transition),
-                        controls, plan.metrics, active = displayed == page)
+                        controls, plan.metrics, active = displayed == page,
+                        onOpenCover = { selectPage(NowPlayingPage.Cover) })
                 }
             }
         }
@@ -542,6 +543,7 @@ private fun PlayerContent(
     model: CodaModel, track: Track?, page: NowPlayingPage, lyricList: LazyListState,
     onCloseFavorite: () -> Unit, modifier: Modifier,
     controls: LyricControlsInsets = LyricControlsInsets(), metrics: PlayerControlMetrics? = null, active: Boolean = true,
+    onOpenCover: () -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
     val queueState = rememberSaveableStateHolder()
@@ -570,7 +572,8 @@ private fun PlayerContent(
                     }
                     PhoneQueue(queue, model.queueControls, model.playing, model.sync, historyRows,
                         onPlayHistory = model::playHistoryEntry,
-                        onRemoveHistory = QueueHistory::remove)
+                        onRemoveHistory = QueueHistory::remove,
+                        model = model, onOpenCover = onOpenCover)
                 }
                 NowPlayingPage.Favorite -> if (track != null) {
                     key(track.id) { FavoritePanel(model, track, onCloseFavorite) }

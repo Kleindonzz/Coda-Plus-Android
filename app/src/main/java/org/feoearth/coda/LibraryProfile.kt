@@ -130,6 +130,11 @@ private fun PlatformLibraryProfile(
             if (providers.isEmpty()) refreshing = false
         }
     }
+    // 重复点击音乐库 tab 与下拉刷新走同一条强制重载路径。
+    val tabRefreshTick = TabRefreshState.libraryTick
+    LaunchedEffect(tabRefreshTick) {
+        if (tabRefreshTick > 0 && tabVisible) refreshLibrary()
+    }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = refreshLibrary, modifier = Modifier.fillMaxSize()) {

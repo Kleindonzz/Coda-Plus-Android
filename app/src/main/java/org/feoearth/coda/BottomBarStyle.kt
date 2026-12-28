@@ -2,14 +2,20 @@
 package org.feoearth.coda
 
 import android.content.SharedPreferences
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalContext
@@ -107,3 +113,52 @@ internal fun dockShrinkNestedScroll(enabled: () -> Boolean): NestedScrollConnect
             return Offset.Zero
         }
     }
+
+/**
+ * 推荐 / 音乐库 tab 点击刷新信号：底栏点击时递增对应计数，
+ * 页面监听计数变化后强制刷新，底栏图标同时做一次反弹动画。
+ * 只在重复点击当前 tab 时触发刷新（切换 tab 本身已有加载逻辑）。
+ */
+internal object TabRefreshState {
+    var homeTick by mutableIntStateOf(0)
+        private set
+    var libraryTick by mutableIntStateOf(0)
+        private set
+
+    fun tick(tab: PhoneTab): Int = when (tab) {
+        PhoneTab.Home -> homeTick
+        PhoneTab.Library -> libraryTick
+        PhoneTab.Explore -> 0
+    }
+
+    fun request(tab: PhoneTab) {
+        when (tab) {
+            PhoneTab.Home -> homeTick++
+            PhoneTab.Library -> libraryTick++
+            PhoneTab.Explore -> Unit
+        }
+    }
+}
+
+/** tab 图标反弹：点击刷新时先压下再弹过头回到原尺寸。 */
+@Composable
+internal fun Modifier.tabBounce(tab: PhoneTab): Modifier {
+    val tick = TabRefreshState.tick(tab)
+    val reduced = LocalReducedMotion.current
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(tick, reduced) {
+        if (tick == 0 || reduced) return@LaunchedEffect
+        scale.snapTo(1f)
+        scale.animateTo(1f, keyframes {
+            durationMillis = 420
+            .8f at 90
+            1.14f at 220
+            .96f at 320
+            1f at 420
+        })
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}

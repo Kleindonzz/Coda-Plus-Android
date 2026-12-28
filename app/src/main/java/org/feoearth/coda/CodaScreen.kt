@@ -295,6 +295,8 @@ fun CodaScreen(
         focus.clearFocus()
         settingsRoot = null
         requestSearchFocus = it == PhoneTab.Explore && tweakState.exploreSearch
+        // 重复点击推荐 / 音乐库：回根的同时强制刷新该页（图标反弹由底栏读取同一信号）。
+        if (it == tab) TabRefreshState.request(it)
         navigation = navigation.select(it)
     }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -527,6 +529,7 @@ fun CodaScreen(
                 }
                 CompositionLocalProvider(
                     LocalWideBrowse provides wide,
+                    LocalCoverPlayAction provides model::playFeaturedCollection,
                     LocalLandscapeSideInset provides sideInset,
                     LocalCoverFlowPresented provides coverFlowVisible,
                     LocalGlassSampling provides { !playerExpanded || playerMotion.moving },

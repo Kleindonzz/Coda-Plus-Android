@@ -57,6 +57,15 @@ internal fun AggregateHomeView(
             refreshing = false
         }
     }
+    // 重复点击推荐 tab 与下拉刷新走同一条强制重载路径。
+    val tabRefreshTick = TabRefreshState.homeTick
+    LaunchedEffect(tabRefreshTick) {
+        if (tabRefreshTick > 0 && visible && !refreshing && browsingProviders.isNotEmpty()) {
+            refreshing = true
+            model.aggregateHome.loadAll(force = true)
+            model.aggregateExplore.loadCharts(force = true)
+        }
+    }
 
     val featuredRow = rememberLazyListState()
     val featuredProviders = browsingProviders.joinToString { it.name }
@@ -301,6 +310,8 @@ internal fun AggregateHomeView(
                                                 },
                                                 subtitle = entry.subtitle,
                                                 reserveTitleSpace = true,
+                                                // 场景电台点按是开电台流，不是播歌单，不加封面播放按钮。
+                                                showPlayButton = !section.isSceneRadio,
                                             )
                                         }
                                     }
