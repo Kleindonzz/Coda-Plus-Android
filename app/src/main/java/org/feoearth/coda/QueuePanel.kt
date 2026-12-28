@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -84,8 +75,6 @@ internal fun PhoneQueue(
     historyRows: List<QueueHistoryEntry>,
     onPlayHistory: (QueueHistoryEntry) -> Unit,
     onRemoveHistory: (QueueHistoryEntry) -> Unit,
-    model: CodaModel? = null,
-    onOpenCover: () -> Unit = {},
 ) {
     val upcomingCount = (queue.slots.size - queue.currentIndex - 1).coerceAtLeast(0)
     Column(Modifier.fillMaxSize()) {
@@ -99,62 +88,6 @@ internal fun PhoneQueue(
         }
         Box(Modifier.weight(1f)) {
             QueuePanel(queue, controls, sync, historyRows, onPlayHistory, onRemoveHistory, playing)
-        }
-        if (model != null) QueuePlaybackCapsule(model, onOpenCover)
-    }
-}
-
-/**
- * 待播清单底部播放胶囊：进入队列页时自下往上弹出。
- * 点按摘要回封面页；播放/暂停与下一首直接走现有播放动作。
- */
-@Composable
-private fun QueuePlaybackCapsule(model: CodaModel, onOpenCover: () -> Unit) {
-    val track = model.current
-    val reduced = LocalReducedMotion.current
-    // 初始为隐藏再切到显示，确保进入队列页时入场动画真的播放（AnimatedVisibility 首次组合不播 enter）。
-    val capsuleState = remember { MutableTransitionState(false) }
-    var shownTrack by remember { mutableStateOf(track) }
-    LaunchedEffect(track) {
-        if (track != null) shownTrack = track
-        capsuleState.targetState = track != null
-    }
-    AnimatedVisibility(
-        visibleState = capsuleState,
-        enter = if (reduced) fadeIn(tween(120)) else
-            slideInVertically(tween(320, easing = CodaEaseOut)) { it } +
-                expandVertically(tween(320, easing = CodaEaseOut), expandFrom = Alignment.Bottom) +
-                fadeIn(tween(220, easing = CodaEaseOut)),
-        exit = if (reduced) fadeOut(tween(120)) else
-            slideOutVertically(tween(240, easing = CodaEaseInOut)) { it } +
-                shrinkVertically(tween(240, easing = CodaEaseInOut), shrinkTowards = Alignment.Bottom) +
-                fadeOut(tween(160)),
-    ) {
-        shownTrack?.let { track ->
-            FloatingGlassSurface(Modifier.fillMaxWidth().padding(top = 8.dp), sampleSurface = true) {
-                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).clickable(role = androidx.compose.ui.semantics.Role.Button,
-                        onClickLabel = "回到播放页", onClick = onOpenCover)
-                        .padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(track, Modifier.size(40.dp), radius = 8.dp, pixels = 128, continuous = true)
-                        Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
-                            Text(track.title, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist.ifBlank { "Coda" }, fontSize = 12.sp, lineHeight = 15.sp,
-                                color = LocalContentColor.current.copy(alpha = .62f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        PlayingIndicator(model.playing, Modifier.padding(end = 4.dp))
-                    }
-                    IconButton(onClick = model::togglePlay, modifier = Modifier.size(42.dp)) {
-                        TransportGlyph(model.playbackRequested, null, 24.dp, LocalContentColor.current, 20.dp, 2.dp)
-                    }
-                    IconButton(onClick = model::next, modifier = Modifier.size(42.dp)) {
-                        Icon(PlayerIcons.Next, "下一首", Modifier.size(24.dp), tint = LocalContentColor.current)
-                    }
-                }
-            }
         }
     }
 }

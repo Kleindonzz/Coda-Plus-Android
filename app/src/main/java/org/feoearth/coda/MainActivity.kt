@@ -1416,12 +1416,11 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
                 val tracks = readCollection(entry).tracks
                 if (playbackQueue.generation != queueRevision || playbackQueue.currentId != playingSlot) return@launch
                 featuredPlaybackJob = null
-                if (tracks.isNotEmpty()) play(tracks, 0)
-                else playbackError = if (entry.kind == CatalogKind.Albums) "专辑暂无歌曲" else "歌单暂无歌曲"
+                if (tracks.isNotEmpty()) play(tracks, 0) else playbackError = "歌单暂无歌曲"
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                playbackError = if (entry.kind == CatalogKind.Albums) "专辑加载失败" else "歌单加载失败"
+                playbackError = "歌单加载失败"
             }
         }
     }

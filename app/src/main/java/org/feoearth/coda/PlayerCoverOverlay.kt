@@ -87,9 +87,6 @@ internal class PlayerCoverAnchors {
         val mini = dockOrigin?.let { origin -> anchors[CoverSlot.Mini]?.let { it.copy(bounds = it.bounds.translate(origin)) } }
         return playerCoverPose(mini, anchors[CoverSlot.Large], anchors[CoverSlot.Panel], open, panelProgress)
     }
-
-    /** True when the dock endpoint has measured a mini cover to land on. */
-    fun hasMini(dockOrigin: Offset?): Boolean = dockOrigin != null && anchors[CoverSlot.Mini] != null
 }
 
 internal data class CoverEndpoint(val anchors: PlayerCoverAnchors, val slot: CoverSlot)
@@ -125,11 +122,9 @@ internal fun BoxScope.PlayerCoverOverlay(
     Box(Modifier.matchParentSize().then(layer), contentAlignment = AbsoluteAlignment.TopLeft) {
         Artwork(track, Modifier.size(256.dp).then(modifier).graphicsLayer {
             val progress = open()
-            val origin = dockOrigin?.invoke()
-            val pose = anchors.pose(origin, progress, panel)
+            val pose = anchors.pose(dockOrigin?.invoke(), progress, panel)
             alpha = if (pose == null || size.width <= 0f || size.height <= 0f) 0f
-                else stillCoverAlpha(progress, anchors.motionOpacity?.value ?: 0f) *
-                    coverEndpointFade(progress, dockOrigin == null || anchors.hasMini(origin))
+                else stillCoverAlpha(progress, anchors.motionOpacity?.value ?: 0f)
             if (pose != null && size.width > 0f && size.height > 0f) {
                 val swipe = anchors.swipe
                 val fraction = swipe?.fraction ?: 0f
@@ -152,12 +147,3 @@ internal fun BoxScope.PlayerCoverOverlay(
 // Bring the shared artwork back as the page starts shrinking into the dock.
 internal fun stillCoverAlpha(open: Float, motionOpacity: Float) =
     1f - motionOpacity * ((open - .7f) / .3f).coerceIn(0f, 1f)
-
-/**
- * Without a measured dock endpoint the shared cover has nowhere to land:
- * keeping it at the full-player pose until the spring settles leaves the
- * cover floating over the browse page for ~1s after swipe-down close.
- * Fade it with the rest of the player content instead.
- */
-internal fun coverEndpointFade(open: Float, hasMini: Boolean): Float =
-    if (hasMini) 1f else playerBlend(open, .48f, .95f)

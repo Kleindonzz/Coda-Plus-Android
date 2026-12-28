@@ -53,22 +53,6 @@ class PlayerCoverOverlayTest {
     }
 
     @Test
-    fun withoutADockEndpointTheCoverFadesWithThePlayerInsteadOfLingering() {
-        // With a measured mini cover the shared artwork stays fully opaque
-        // for the whole dock-to-player flight, in both directions.
-        assertEquals(1f, coverEndpointFade(0f, hasMini = true), 0f)
-        assertEquals(1f, coverEndpointFade(.5f, hasMini = true), 0f)
-        assertEquals(1f, coverEndpointFade(1f, hasMini = true), 0f)
-        // Without one it must be gone well before the closing spring settles,
-        // not pop out at open == 0 after ~1s at the full-player pose.
-        assertEquals(0f, coverEndpointFade(0f, hasMini = false), 0f)
-        assertEquals(0f, coverEndpointFade(.48f, hasMini = false), 0f)
-        assertEquals(1f, coverEndpointFade(.95f, hasMini = false), 0f)
-        assertEquals(1f, coverEndpointFade(1f, hasMini = false), 0f)
-        assertTrue(coverEndpointFade(.7f, hasMini = false) in 0f..1f)
-    }
-
-    @Test
     fun firstLayoutAndSplitWindowFallbackDoNotInventBounds() {
         assertNull(playerCoverPose(null, null, null, .5f, .4f))
         assertEquals(mini, playerCoverPose(mini, null, null, .3f, 1f))

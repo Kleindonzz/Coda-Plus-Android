@@ -506,10 +506,7 @@ private fun LazyListScope.catalogRows(
                     entry == null -> Spacer(Modifier.weight(1f))
                     else -> Column(Modifier.weight(1f).clickable { open(entry) }) {
                         val coverTrack = remember(entry) { entry.displayTrack() }
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                            Artwork(coverTrack, Modifier.fillMaxSize(), 18.dp)
-                            CoverPlayButton(entry, Modifier.align(Alignment.BottomEnd))
-                        }
+                        Artwork(coverTrack, Modifier.fillMaxWidth().aspectRatio(1f), 18.dp)
                         Text(entry.title, Modifier.padding(top = 6.dp), fontSize = 15.sp, lineHeight = 19.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (entry.subtitle.isNotBlank()) MutedText(entry.subtitle)

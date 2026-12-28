@@ -75,9 +75,6 @@ internal fun LibraryPlaylistCard(
                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                CoverPlayButton(entry, Modifier.align(Alignment.BottomEnd)) {
-                    if (item.current(model)) model.playLibraryPlaylist(entry)
-                }
             }
             Text(title, Modifier.padding(top = 7.dp), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)

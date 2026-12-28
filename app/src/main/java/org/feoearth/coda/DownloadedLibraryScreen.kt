@@ -79,8 +79,7 @@ internal fun DownloadsScreen(model: CodaModel, route: DownloadLibraryRoute?, bot
             } else DownloadLibraryHome(manager, library, bottom, open)
             is DownloadLibraryRoute.Category -> if (route.category == DownloadCategory.Songs) {
                 DownloadSongList(model, route.category, library.songs, null, bottom)
-            } else DownloadCollections(library.groups(route.category), route.category, bottom,
-                onPlay = { group -> model.playDownloads(group.records, 0) }) { group ->
+            } else DownloadCollections(library.groups(route.category), route.category, bottom) { group ->
                 open(DownloadLibraryRoute.Collection(route.category, group.key))
             }
             is DownloadLibraryRoute.Collection -> {
@@ -129,8 +128,7 @@ private fun DownloadLibraryHome(manager: DownloadManager, library: DownloadedLib
 
 @Composable
 private fun DownloadCollections(groups: List<DownloadLibraryCollection>, category: DownloadCategory,
-    bottom: Dp, onPlay: (DownloadLibraryCollection) -> Unit,
-    open: (DownloadLibraryCollection) -> Unit,
+    bottom: Dp, open: (DownloadLibraryCollection) -> Unit,
 ) {
     val saved = remember(groups) { groups.filter { it.savedId != null } }
     val grouped = remember(groups) { groups.filter { it.savedId == null } }
@@ -146,19 +144,7 @@ private fun DownloadCollections(groups: List<DownloadLibraryCollection>, categor
                 items(rows, key = DownloadLibraryCollection::key, contentType = { "collection-card" }) { group ->
                     Column(Modifier.fillMaxWidth().clip(ContinuousArtworkShape(12.dp))
                         .clickable(role = Role.Button) { open(group) }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                            DownloadCollectionCover(group, category, Modifier.fillMaxSize())
-                            // 离线专辑/歌单封面右下角液态玻璃播放按钮，点按直接播已下载曲目。
-                            CompatibleGlassSurface(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(38.dp),
-                                shape = CircleShape, scene = inlineGlassScene, interactive = true, blocksTouches = true) {
-                                Box(Modifier.fillMaxSize().clickable(role = Role.Button,
-                                    onClickLabel = "播放${group.title}") { onPlay(group) },
-                                    contentAlignment = Alignment.Center) {
-                                    Icon(PlayerIcons.Play, null, Modifier.size(16.dp).offset(x = 1.dp),
-                                        tint = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
+                        DownloadCollectionCover(group, category, Modifier.fillMaxWidth().aspectRatio(1f))
                         DownloadCollectionLabel(group)
                     }
                 }
