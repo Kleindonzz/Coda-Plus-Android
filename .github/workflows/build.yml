@@ -49,21 +49,25 @@ jobs:
         run: |
           set -euo pipefail
           cp app/build/outputs/apk/optimized/app-optimized.apk Coda-Plus-for-Android.apk
-          git archive --format=zip --prefix=Coda-Plus-Android-source/ -o Coda-Plus-Android-source.zip HEAD
-          sha256sum Coda-Plus-for-Android.apk > Coda-Plus-for-Android.apk.sha256
-          sha256sum Coda-Plus-Android-source.zip > Coda-Plus-Android-source.zip.sha256
-      - name: Publish GitHub Release
+          # AGPL-3.0 corresponding source: exact tree this APK was built from.
+          git archive --format=zip -o Coda-Plus-for-Android-source.zip HEAD
+          ls -lh Coda-Plus-for-Android.apk Coda-Plus-for-Android-source.zip
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coda-Plus-for-Android
+          path: |
+            Coda-Plus-for-Android.apk
+            Coda-Plus-for-Android-source.zip
+          if-no-files-found: error
+      - name: Publish Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
-          gh release create "$tag" \
-            Coda-Plus-for-Android.apk \
-            Coda-Plus-for-Android.apk.sha256 \
-            Coda-Plus-Android-source.zip \
-            Coda-Plus-Android-source.zip.sha256 \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Coda Plus Android $tag" \
-            --notes "Coda Plus Android APK、對應原始碼與 SHA-256 校驗檔。"
+          tag="build-${{ github.run_number }}"
+          gh release create "$tag" Coda-Plus-for-Android.apk Coda-Plus-for-Android-source.zip \
+            --repo "${{ github.repository }}" \
+            --title "Coda-Plus for Android build ${{ github.run_number }}" \
+            --notes "基于 FeoEarth/CodaAndroid（AGPL-3.0-or-later）改造。APK 与对应源码同页提供。提交 ${{ github.sha }}，分支 ${{ github.ref_name }}。" \
+            --target "${{ github.sha }}"
