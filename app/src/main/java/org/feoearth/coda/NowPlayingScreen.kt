@@ -570,7 +570,7 @@ private fun PlayerContent(
                     }
                     PhoneQueue(queue, model.queueControls, model.playing, model.sync, historyRows,
                         onPlayHistory = model::playHistoryEntry,
-                        onRemoveHistory = QueueHistory::remove)
+                        onRemoveHistory = QueueHistory::remove, model = model)
                 }
                 NowPlayingPage.Favorite -> if (track != null) {
                     key(track.id) { FavoritePanel(model, track, onCloseFavorite) }

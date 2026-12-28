@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -13,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -75,6 +81,7 @@ internal fun PhoneQueue(
     historyRows: List<QueueHistoryEntry>,
     onPlayHistory: (QueueHistoryEntry) -> Unit,
     onRemoveHistory: (QueueHistoryEntry) -> Unit,
+    model: CodaModel? = null,
 ) {
     val upcomingCount = (queue.slots.size - queue.currentIndex - 1).coerceAtLeast(0)
     Column(Modifier.fillMaxSize()) {
@@ -88,6 +95,54 @@ internal fun PhoneQueue(
         }
         Box(Modifier.weight(1f)) {
             QueuePanel(queue, controls, sync, historyRows, onPlayHistory, onRemoveHistory, playing)
+            // 底部播放胶囊：从下方往上弹出，盖在列表底部，不挤占列表高度。
+            // 抽到独立 composable 调用，避免外层 Column 的 ColumnScope 接收者
+            // 泄漏进 Box 后与 AnimatedVisibility 的 ColumnScope 重载冲突。
+            QueueCapsuleOverlay(
+                model = model,
+                track = queue.slots.getOrNull(queue.currentIndex)?.track,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+/** 胶囊的入场/退场动画。独立成函数使 AnimatedVisibility 只匹配无接收者
+ * 重载，不受调用处 ColumnScope/BoxScope 隐式接收者影响。 */
+@Composable
+private fun QueueCapsuleOverlay(model: CodaModel?, track: Track?, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = model != null && track != null,
+        modifier = modifier,
+        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        label = "Queue playback capsule",
+    ) {
+        if (model != null && track != null) QueuePlaybackCapsule(model, track)
+    }
+}
+
+/** 待播清单底部播放胶囊：封面+歌名+歌手+播放/暂停+下一首。 */
+@Composable
+private fun QueuePlaybackCapsule(model: CodaModel, track: Track) {
+    FloatingGlassSurface(Modifier.fillMaxWidth(), shape = CircleShape, sampleSurface = true) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Artwork(track, Modifier.size(38.dp), radius = 19.dp, pixels = 128, circular = true)
+            Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
+                Text(track.title, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist.ifBlank { "Coda" }, fontSize = 12.sp, lineHeight = 15.sp,
+                    color = LocalContentColor.current.copy(alpha = .62f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = model::togglePlay, modifier = Modifier.size(42.dp)) {
+                TransportGlyph(model.playbackRequested, null, 24.dp, LocalContentColor.current, 20.dp, 2.dp)
+            }
+            IconButton(onClick = model::next, modifier = Modifier.size(42.dp)) {
+                Icon(PlayerIcons.Next, "下一首", Modifier.size(22.dp))
+            }
         }
     }
 }
@@ -221,7 +276,7 @@ internal fun QueuePanel(
     }) {
         LazyColumn(
             Modifier.fillMaxSize(), state = list,
-            contentPadding = PaddingValues(vertical = 4.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 84.dp),
         ) {
             if (historyRows.isNotEmpty()) {
                 item(key = "label:history") { QueueSectionLabel("历史播放") }

@@ -3,7 +3,9 @@ package org.feoearth.coda
 
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +46,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** 底栏歌词：开关开启且有歌词时返回当前行，否则 null（显示歌手）。 */
 @Composable
@@ -94,13 +97,14 @@ internal fun PhoneDock(
                 }
                 BottomBarStyle.Safari -> Row(Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DockCircleButton(PhoneTab.Home.icon, PhoneTab.Home.title, selected = selected == PhoneTab.Home) {
-                        if (selected == PhoneTab.Home) DockScrollState.expand() else onTab(PhoneTab.Home)
+                    DockCircleButton(PhoneTab.Home.icon, PhoneTab.Home.title, selected = selected == PhoneTab.Home, bounce = true) {
+                        // Always route through onTab so re-tapping 推荐 refreshes it.
+                        onTab(PhoneTab.Home)
                     }
                     Box(Modifier.weight(1f)) {
                         SafariCapsule(model, shared, openPlayer, openExplore = { onTab(PhoneTab.Explore) })
                     }
-                    DockCircleButton(PhoneTab.Library.icon, PhoneTab.Library.title, selected = selected == PhoneTab.Library) {
+                    DockCircleButton(PhoneTab.Library.icon, PhoneTab.Library.title, selected = selected == PhoneTab.Library, bounce = true) {
                         onTab(PhoneTab.Library)
                     }
                 }
@@ -109,20 +113,42 @@ internal fun PhoneDock(
     }
 }
 
+/**
+ * Tap bounce for the 推荐 / 音乐库 tabs: press down, then spring back with a
+ * slight overshoot while the tab content refreshes.
+ */
 @Composable
-private fun DockCircleButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun rememberTabBounce(): Pair<Modifier, () -> Unit> {
+    val scale = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val reduced = LocalReducedMotion.current
+    val modifier = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+    val bounce: () -> Unit = {
+        if (!reduced) scope.launch {
+            scale.animateTo(.8f, tween(90))
+            scale.animateTo(1f, spring(dampingRatio = .38f, stiffness = 420f))
+        }
+    }
+    return modifier to bounce
+}
+
+@Composable
+private fun DockCircleButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, bounce: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val (bounceModifier, playBounce) = rememberTabBounce()
     FloatingGlassSurface(Modifier.size(52.dp), shape = CircleShape, sampleSurface = true) {
-        IconButton(onClick = onClick, modifier = Modifier.fillMaxSize()) {
-            Icon(icon, label, Modifier.size(24.dp),
+        IconButton(onClick = { if (bounce) playBounce(); onClick() }, modifier = Modifier.fillMaxSize()) {
+            Icon(icon, label, Modifier.size(24.dp).then(if (bounce) bounceModifier else Modifier),
                 tint = if (selected) colors.primary else colors.onSurface.copy(alpha = .8f))
         }
     }
 }
 
 /**
- * Safari 风格中间播放胶囊：封面+歌名+歌手+播放/暂停。
+ * Safari 风格中间播放胶囊：封面+歌名+歌手+播放/暂停+下一首。
  * 点按进播放页；上划进探索；左滑下一首、右滑上一首。
+ * 胶囊同时登记为共享封面的迷你端点：播放页下滑关闭时封面落回胶囊，
+ * 不再与胶囊自带封面重叠残留。
  */
 @Composable
 private fun SafariCapsule(model: CodaModel, shared: PlayerSharedLayout, openPlayer: () -> Unit, openExplore: () -> Unit) {
@@ -130,6 +156,13 @@ private fun SafariCapsule(model: CodaModel, shared: PlayerSharedLayout, openPlay
     val density = LocalDensity.current
     FloatingGlassSurface(Modifier.fillMaxWidth().heightIn(min = 52.dp), sampleSurface = true) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+            .onGloballyPositioned {
+                if (shared.movesCoverFromDock) {
+                    shared.cover.dockViewport = it
+                    val anchor = PlayerDockAnchor(Rect(it.positionInRoot(), it.size.toSize()), shared.window)
+                    if (anchor.fits(shared.window)) shared.motion.dock = anchor
+                }
+            }
             .pointerInput(track?.id) {
                 var dx = 0f; var dy = 0f
                 detectDragGestures(
@@ -148,14 +181,21 @@ private fun SafariCapsule(model: CodaModel, shared: PlayerSharedLayout, openPlay
             verticalAlignment = Alignment.CenterVertically) {
             var menu by remember(track?.id) { mutableStateOf(false) }
             Box(Modifier.weight(1f)) {
-                DockTrackSummary(track, track != null && model.playingPreview, openPlayer, Modifier.fillMaxWidth(),
-                    shared.motion, capsule = true, compact = true, lyricText = dockLyricText(model),
-                    onLongClick = if (track != null) ({ menu = true }) else null)
+                CompositionLocalProvider(LocalCoverEndpoint provides
+                    if (track != null && shared.movesCoverFromDock)
+                        CoverEndpoint(shared.cover, CoverSlot.Mini) else null) {
+                    DockTrackSummary(track, track != null && model.playingPreview, openPlayer, Modifier.fillMaxWidth(),
+                        shared.motion, capsule = true, compact = true, lyricText = dockLyricText(model),
+                        onLongClick = if (track != null) ({ menu = true }) else null)
+                }
                 if (track != null) PlayerTrackMenuPopup(model, track, menu, { menu = it },
                     openDestination = LocalTrackDestination.current)
             }
             IconButton(onClick = model::togglePlay, enabled = track != null, modifier = Modifier.size(42.dp)) {
                 TransportGlyph(model.playbackRequested, null, 24.dp, LocalContentColor.current, 20.dp, 2.dp)
+            }
+            IconButton(onClick = model::next, enabled = track != null, modifier = Modifier.size(42.dp)) {
+                Icon(PlayerIcons.Next, stringResource(R.string.media_next), Modifier.size(22.dp))
             }
         }
     }
@@ -333,10 +373,14 @@ private fun DockTab(tab: PhoneTab, selected: Boolean, dragging: Boolean, interac
     val colorAnimation = if (dragging || LocalReducedMotion.current) snap<Color>() else tween<Color>(150)
     val tint by animateColorAsState(if (selected) colors.primary else colors.onSurface.copy(alpha = .8f),
         colorAnimation, label = "Tab tint")
+    val refreshTab = tab == PhoneTab.Home || tab == PhoneTab.Library
+    val (bounceModifier, playBounce) = rememberTabBounce()
     Column(modifier.heightIn(min = 56.dp).clip(CircleShape)
-        .selectable(selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick),
+        .selectable(selected, interactionSource = interaction, indication = null, role = Role.Tab,
+            onClick = { if (refreshTab) playBounce(); onClick() }),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-        Icon(tab.icon, null, Modifier.size(if (tab == PhoneTab.Library) 26.dp else 23.dp), tint = tint)
+        Icon(tab.icon, null, Modifier.size(if (tab == PhoneTab.Library) 26.dp else 23.dp)
+            .then(if (refreshTab) bounceModifier else Modifier), tint = tint)
         Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 10.sp, lineHeight = 13.sp, color = tint, fontWeight = FontWeight.SemiBold)
     }
 }

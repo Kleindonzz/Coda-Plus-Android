@@ -30,6 +30,9 @@ import androidx.compose.ui.zIndex
 
 internal enum class CoverSlot { Mini, Large, Panel }
 
+/** Open fraction below which the shared cover is already docked. */
+internal const val COVER_DOCK_SNAP = .02f
+
 internal enum class PlayerDrawLayer(val depth: Float) {
     Presentation(1f), Artwork(2f), Toast(3f);
 
@@ -57,7 +60,12 @@ internal fun playerCoverPose(
         else -> large.blend(panel, panelProgress)
     }
     return when {
-        open <= 0f -> mini
+        // The closing spring has a long tail below a few percent: the page
+        // already looks closed while the shared cover would keep floating
+        // between the panel/large pose and the dock for up to a second.
+        // Snap the last stretch so no residual cover lingers after a
+        // swipe-down dismiss (queue panel included).
+        open <= COVER_DOCK_SNAP -> mini
         open >= 1f -> full
         mini != null && full != null -> mini.blend(full, open)
         else -> mini ?: full

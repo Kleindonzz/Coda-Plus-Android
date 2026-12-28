@@ -53,6 +53,16 @@ class PlayerCoverOverlayTest {
     }
 
     @Test
+    fun theClosingSpringTailDoesNotLeaveAResidualCover() {
+        // Below the snap threshold the cover is already docked, from both the
+        // large pose and the queue-panel pose, instead of floating for the
+        // rest of the spring tail after a swipe-down dismiss.
+        assertEquals(mini, playerCoverPose(mini, large, panel, COVER_DOCK_SNAP, 0f))
+        assertEquals(mini, playerCoverPose(mini, large, panel, COVER_DOCK_SNAP / 2, 1f))
+        assertTrue(playerCoverPose(mini, large, panel, .1f, 1f) != mini)
+    }
+
+    @Test
     fun firstLayoutAndSplitWindowFallbackDoNotInventBounds() {
         assertNull(playerCoverPose(null, null, null, .5f, .4f))
         assertEquals(mini, playerCoverPose(mini, null, null, .3f, 1f))

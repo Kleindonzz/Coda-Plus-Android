@@ -295,6 +295,13 @@ fun CodaScreen(
         focus.clearFocus()
         settingsRoot = null
         requestSearchFocus = it == PhoneTab.Explore && tweakState.exploreSearch
+        // Re-tapping 推荐 / 音乐库 refreshes that tab (the dock icon bounces);
+        // switching to it keeps the retained content as before.
+        if (it == tab) when (it) {
+            PhoneTab.Home -> model.aggregateHome.loadAll(force = true)
+            PhoneTab.Library -> model.aggregateCollections.refresh(force = true)
+            PhoneTab.Explore -> Unit
+        }
         navigation = navigation.select(it)
     }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -374,6 +381,7 @@ fun CodaScreen(
         LocalDesktopLyrics provides rememberDesktopLyrics(),
         LocalPlaybackLoading provides rememberLoadingMotion { model.buffering },
         LocalCoverFlowFocusStore provides coverFlowFocus,
+        LocalCoverPlay provides remember { { entry: CatalogEntry -> model.playFeaturedCollection(entry) } },
     ) {
         val hinge = rememberSeparatingHinge()
         CodaMenuHost(Modifier.fillMaxSize().avoidSeparatingHinge(hinge), captureContents = false) {

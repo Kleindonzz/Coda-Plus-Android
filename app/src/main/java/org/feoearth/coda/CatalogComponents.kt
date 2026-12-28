@@ -27,6 +27,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,30 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Locale
+
+/**
+ * Direct-play action for album / playlist covers, provided once at the root
+ * so every cover card can offer it without threading the model through.
+ */
+internal val LocalCoverPlay = compositionLocalOf<((CatalogEntry) -> Unit)?> { null }
+
+/**
+ * 半透明液态玻璃播放按钮，固定在封面右下角：点按直接播放专辑/歌单，
+ * 不遮封面文字与左上/右上的平台标识、播放量。
+ */
+@Composable
+internal fun CoverPlayButton(modifier: Modifier = Modifier, onPlay: () -> Unit) {
+    CompatibleGlassSurface(modifier.padding(8.dp).size(38.dp), shape = CircleShape,
+        scene = inlineGlassScene, interactive = true) {
+        Box(Modifier.fillMaxSize().clip(CircleShape)
+            .clickable(null, pressIndication(PressFeedback.Action), role = Role.Button,
+                onClickLabel = "播放", onClick = onPlay),
+            contentAlignment = Alignment.Center) {
+            Icon(PlayerIcons.Play, "播放", Modifier.size(15.dp).offset(x = 1.dp),
+                tint = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
 
 // Coda's shared cover and track layout metrics from DesignSystem/Theme.swift.
 internal val CatalogCoverSize = 178.dp
@@ -169,6 +194,10 @@ internal fun CatalogCoverCard(
             if (homeStyle) Box(Modifier.matchParentSize().border(
                 .5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), if (artist) CircleShape else ContinuousArtworkShape(coverRadius),
             ))
+            val coverPlay = LocalCoverPlay.current
+            if (coverPlay != null && (entry.kind == CatalogKind.Albums || entry.kind == CatalogKind.Playlists)) {
+                CoverPlayButton(Modifier.align(Alignment.BottomEnd)) { coverPlay(entry) }
+            }
             if (entry.kind == CatalogKind.Playlists && entry.playCount > 0) {
                 Row(
                     Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape)
