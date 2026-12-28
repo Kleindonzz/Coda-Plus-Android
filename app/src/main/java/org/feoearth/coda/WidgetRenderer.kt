@@ -109,6 +109,9 @@ internal class WidgetRenderer(
                 showAlbum || (size == WidgetSize.Standard && showTime))
             image(R.id.widget_previous, WidgetContent.Skip in content, colors.ink)
             image(R.id.widget_next, WidgetContent.Skip in content, colors.ink)
+            label(R.id.widget_lyric, WidgetContent.Lyric, secondary = true,
+                available = track != null && !WidgetLyricHolder.text.isNullOrBlank())
+            setTextViewText(R.id.widget_lyric, WidgetLyricHolder.text?.take(256) ?: "")
             setTextViewText(R.id.widget_title, track?.title?.take(256) ?: "Coda")
             setTextViewText(R.id.widget_artist, track?.artist?.take(256) ?: "打开 Coda")
             action(R.id.widget_previous, "previous")

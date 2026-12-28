@@ -12,7 +12,12 @@ internal fun GeneralSettings(model: CodaModel) {
         val appearance = LocalAppAppearance.current
         SettingsSection {
             SettingsChoice("主题", appearance.selection, AppAppearance.entries, AppAppearance::title, choose = appearance::select)
+            SettingsDivider()
+            val bottomBar = rememberBottomBarStyle()
+            SettingsChoice("底栏样式", bottomBar.selection, BottomBarStyle.entries, BottomBarStyle::title,
+                subtitle = "原始版本 / 滚动收缩 / Safari 风格，立即生效", choose = bottomBar::select)
         }
+        TweakSettingsSection()
         SettingsSection {
             if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < 600) {
                 ShakeToRotateOption()

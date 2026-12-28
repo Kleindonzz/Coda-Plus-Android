@@ -43,6 +43,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -285,11 +289,27 @@ fun CodaScreen(
     }
     val dockInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+    val tweakState = rememberTweakState()
     val selectTab: (PhoneTab) -> Unit = {
+        DockScrollState.expand()
         focus.clearFocus()
         settingsRoot = null
-        requestSearchFocus = false
+        requestSearchFocus = it == PhoneTab.Explore && tweakState.exploreSearch
         navigation = navigation.select(it)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, tweakState.autoPlay) {
+        var firstForeground = true
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                if (shouldAutoPlay(tweakState.autoPlay, firstForeground, model.current != null, model.playing)) {
+                    model.togglePlay()
+                }
+                firstForeground = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val dragToTab: (PhoneTab) -> Unit = {
         val next = navigation.select(it, popToRootOnReselect = false)
@@ -481,8 +501,8 @@ fun CodaScreen(
             ) else dockInsets
             val sideInset = landscapeSideInset(maxWidth, safeInsets.calculateLeftPadding(layoutDirection),
                 safeInsets.calculateRightPadding(layoutDirection), safeInsets.calculateBottomPadding())
-            DisposableEffect(model, fullProgress, dockProgress) {
-                model.clock.setDemand(fullProgress, dockProgress)
+            DisposableEffect(model, fullProgress, dockProgress, tweakState.dockLyric) {
+                model.clock.setDemand(fullProgress, dockProgress || tweakState.dockLyric)
                 onDispose { model.clock.setDemand(false, false) }
             }
             val chromeCanSample = showOnboarding || chromeAvailable
@@ -498,6 +518,7 @@ fun CodaScreen(
                 coverFlowOwnsTransition = coverFlowPage != null || coverFlowTransition.isActive,
             )
             Box(Modifier.fillMaxSize()) {
+                CustomBackgroundLayer(tweakState)
                 // Dock bounds are in window coordinates. On a separating hinge the player
                 // lives in a smaller pane and uses the in-pane slide transition.
                 val zoomFromDock = chromeAvailable && hinge == null
@@ -511,11 +532,14 @@ fun CodaScreen(
                     LocalGlassSampling provides { !playerExpanded || playerMotion.moving },
                     LocalGlassMetricsVisible provides (chromeAvailable && !playerExpanded && !playerMotion.moving),
                 ) {
+                    val bottomBarStyle = rememberBottomBarStyle().selection
                     Scaffold(
-                        modifier = Modifier.drawWithContent {
+                        modifier = Modifier.nestedScroll(remember(bottomBarStyle) {
+                            dockShrinkNestedScroll { bottomBarStyle == BottomBarStyle.Shrinking }
+                        }).drawWithContent {
                             if (!playerMotion.settledOpen || playerMotion.moving || overlayCanSample()) drawContent()
                         }.then(if (expanded) Modifier.clearAndSetSemantics {} else Modifier),
-                        containerColor = dockColors.background,
+                        containerColor = if (tweakState.bgEnabled) Color.Transparent else dockColors.background,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         bottomBar = {
                             MaterialTheme(colorScheme = dockColors) {
@@ -539,7 +563,7 @@ fun CodaScreen(
                             scaleY = scaleX
                             translationY = 9.dp.toPx() * progress
                         }) {
-                            Box(Modifier.fillMaxSize().glassSource(showOnboarding || chromeAvailable, sampling = captureChrome).background(dockColors.background)) {
+                            Box(Modifier.fillMaxSize().glassSource(showOnboarding || chromeAvailable, sampling = captureChrome).background(if (tweakState.bgEnabled) Color.Transparent else dockColors.background)) {
                             Box(Modifier.fillMaxSize().windowInsetsPadding(dockInsets)) {
                                 val settings: (@Composable () -> Unit)? = if (settingsMotion != null) {
                                     {

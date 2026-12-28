@@ -17,6 +17,9 @@
             <TextView android:id="@+id/widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
                 style="@style/WidgetLabel" android:maxLines="1" android:ellipsize="end" android:textSize="12sp"
                 android:textColor="#DDFFFFFF" android:text="@string/media_artist"/>
+            <TextView android:id="@+id/widget_lyric" android:layout_width="match_parent" android:layout_height="wrap_content"
+                style="@style/WidgetLabel" android:maxLines="1" android:ellipsize="end" android:textSize="12sp"
+                android:textColor="#DDFFFFFF" android:visibility="gone"/>
             <Chronometer android:id="@+id/widget_elapsed" android:layout_width="match_parent" android:layout_height="wrap_content"
                 style="@style/WidgetLabel" android:textSize="11sp" android:fontFeatureSettings="tnum"
                 android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>

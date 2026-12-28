@@ -18,7 +18,7 @@ internal enum class WidgetContent(val label: String, val minimum: WidgetSize) {
     Album("专辑名", WidgetSize.Large), Time("播放时间", WidgetSize.Standard),
     Skip("上一首和下一首", WidgetSize.Standard),
     Progress("播放进度", WidgetSize.Large), Controls("本地收藏和播放模式", WidgetSize.Large),
-    Output("输出设备", WidgetSize.Large),
+    Output("输出设备", WidgetSize.Large), Lyric("当前歌词", WidgetSize.Standard),
 }
 
 internal data class WidgetAppearance(

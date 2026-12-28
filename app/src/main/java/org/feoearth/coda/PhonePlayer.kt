@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +39,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** 底栏歌词：开关开启且有歌词时返回当前行，否则 null（显示歌手）。 */
+@Composable
+internal fun dockLyricText(model: CodaModel): String? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val state = rememberTweakState()
+    val track = model.current ?: return null
+    if (!state.dockLyric) return null
+    val lines = model.lyricsStore.forTrack(track).document?.lines.orEmpty()
+    if (lines.isEmpty()) return null
+    val text = currentLyricText(lines, model.clock.position + model.lyricOffset)
+    if (WidgetLyricHolder.text != text) {
+        WidgetLyricHolder.text = text
+        MusicWidgets.changed(context)
+    }
+    return text
+}
 
 @Composable
 internal fun PhoneDock(
@@ -46,11 +68,95 @@ internal fun PhoneDock(
     onTab: (PhoneTab) -> Unit, onDragTab: (PhoneTab) -> Unit,
     openPlayer: () -> Unit, shared: PlayerSharedLayout,
 ) {
+    val style = rememberBottomBarStyle().selection
     Box(Modifier.fillMaxWidth().windowInsetsPadding(insets).padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
         contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.widthIn(max = if (shared.tabletDevice) Dp.Infinity else 540.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PhoneMiniPlayer(model, shared, openPlayer)
-            FloatingGlassSurface(Modifier.fillMaxWidth(), sampleSurface = true) { DockTabs(selected, onTab, onDragTab) }
+            when (style) {
+                BottomBarStyle.Original -> {
+                    PhoneMiniPlayer(model, shared, openPlayer)
+                    FloatingGlassSurface(Modifier.fillMaxWidth(), sampleSurface = true) { DockTabs(selected, onTab, onDragTab) }
+                }
+                BottomBarStyle.Shrinking -> AnimatedContent(DockScrollState.shrunk, label = "Dock shrink") { shrunk ->
+                    if (!shrunk) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PhoneMiniPlayer(model, shared, openPlayer)
+                            FloatingGlassSurface(Modifier.fillMaxWidth(), sampleSurface = true) { DockTabs(selected, onTab, onDragTab) }
+                        }
+                    } else {
+                        // 收缩态：左小圆圈（当前页图标，点按展开）+ 迷你播放器。
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            DockCircleButton(selected.icon, selected.title, selected = true) { DockScrollState.expand() }
+                            Box(Modifier.weight(1f)) { PhoneMiniPlayer(model, shared, openPlayer, compact = true) }
+                        }
+                    }
+                }
+                BottomBarStyle.Safari -> Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DockCircleButton(PhoneTab.Home.icon, PhoneTab.Home.title, selected = selected == PhoneTab.Home) {
+                        if (selected == PhoneTab.Home) DockScrollState.expand() else onTab(PhoneTab.Home)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        SafariCapsule(model, shared, openPlayer, openExplore = { onTab(PhoneTab.Explore) })
+                    }
+                    DockCircleButton(PhoneTab.Library.icon, PhoneTab.Library.title, selected = selected == PhoneTab.Library) {
+                        onTab(PhoneTab.Library)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockCircleButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    FloatingGlassSurface(Modifier.size(52.dp), shape = CircleShape, sampleSurface = true) {
+        IconButton(onClick = onClick, modifier = Modifier.fillMaxSize()) {
+            Icon(icon, label, Modifier.size(24.dp),
+                tint = if (selected) colors.primary else colors.onSurface.copy(alpha = .8f))
+        }
+    }
+}
+
+/**
+ * Safari 风格中间播放胶囊：封面+歌名+歌手+播放/暂停。
+ * 点按进播放页；上划进探索；左滑下一首、右滑上一首。
+ */
+@Composable
+private fun SafariCapsule(model: CodaModel, shared: PlayerSharedLayout, openPlayer: () -> Unit, openExplore: () -> Unit) {
+    val track = model.current
+    val density = LocalDensity.current
+    FloatingGlassSurface(Modifier.fillMaxWidth().heightIn(min = 52.dp), sampleSurface = true) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+            .pointerInput(track?.id) {
+                var dx = 0f; var dy = 0f
+                detectDragGestures(
+                    onDragStart = { dx = 0f; dy = 0f },
+                    onDragEnd = {
+                        val threshold = with(density) { 36.dp.toPx() }
+                        when {
+                            dy < -threshold && abs(dy) > abs(dx) -> openExplore()
+                            dx < -threshold && abs(dx) > abs(dy) -> if (track != null) model.next()
+                            dx > threshold && abs(dx) > abs(dy) -> if (track != null) model.previous()
+                        }
+                    },
+                    onDragCancel = { dx = 0f; dy = 0f },
+                ) { change, drag -> change.consume(); dx += drag.x; dy += drag.y }
+            },
+            verticalAlignment = Alignment.CenterVertically) {
+            var menu by remember(track?.id) { mutableStateOf(false) }
+            Box(Modifier.weight(1f)) {
+                DockTrackSummary(track, track != null && model.playingPreview, openPlayer, Modifier.fillMaxWidth(),
+                    shared.motion, capsule = true, compact = true, lyricText = dockLyricText(model),
+                    onLongClick = if (track != null) ({ menu = true }) else null)
+                if (track != null) PlayerTrackMenuPopup(model, track, menu, { menu = it },
+                    openDestination = LocalTrackDestination.current)
+            }
+            IconButton(onClick = model::togglePlay, enabled = track != null, modifier = Modifier.size(42.dp)) {
+                TransportGlyph(model.playbackRequested, null, 24.dp, LocalContentColor.current, 20.dp, 2.dp)
+            }
         }
     }
 }
@@ -71,7 +177,7 @@ internal fun PhoneMiniPlayer(
             var menu by remember(track?.id) { mutableStateOf(false) }
             Box(Modifier.weight(1f)) {
                 DockTrackSummary(track, enabled && model.playingPreview, openPlayer, Modifier.fillMaxWidth(), shared.motion,
-                    capsule = true, compact = compact,
+                    capsule = true, compact = compact, lyricText = dockLyricText(model),
                     onLongClick = if (track != null) ({ menu = true }) else null)
                 // Long-pressing the mini bar opens the same menu as the player
                 // page, including 前往来源歌单 / 从当前歌单删除.
@@ -137,6 +243,7 @@ internal fun PlayerMiniSurface(
 internal fun DockTrackSummary(
     track: Track?, preview: Boolean, openPlayer: () -> Unit, modifier: Modifier, motion: PlayerSharedMotion,
     capsule: Boolean = false, compact: Boolean = false, onLongClick: (() -> Unit)? = null,
+    lyricText: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val radius = if (capsule) 6.dp else 7.dp
@@ -165,7 +272,7 @@ internal fun DockTrackSummary(
             verticalArrangement = Arrangement.spacedBy(if (capsule) 1.dp else 0.dp)) {
             Text(track?.title ?: stringResource(R.string.nav_not_playing), Modifier.playerElement(PlayerElement.Title), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (preview) stringResource(R.string.nav_preview) else track?.artist?.ifBlank { "Coda" } ?: "Coda",
+            Text(if (preview) stringResource(R.string.nav_preview) else lyricText ?: track?.artist?.ifBlank { "Coda" } ?: "Coda",
                 Modifier.playerElement(PlayerElement.Artist), fontSize = 12.sp, lineHeight = 15.sp, color = ink.copy(alpha = if (capsule) .62f else .68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

@@ -663,8 +663,10 @@ internal fun GlassPage(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val background = rememberGlassScene(enabled)
+    val tweak = rememberTweakState()
+    val pageColor = if (tweak.bgEnabled) color.copy(alpha = .45f) else color
     Box(modifier) {
-        Spacer(Modifier.matchParentSize().glassSource(scene = background).background(color))
+        Spacer(Modifier.matchParentSize().glassSource(scene = background).background(pageColor))
         CompositionLocalProvider(LocalInlineGlass provides background) { content() }
     }
 }
