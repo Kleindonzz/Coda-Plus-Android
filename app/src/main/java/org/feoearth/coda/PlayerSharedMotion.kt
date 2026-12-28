@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal data class PlayerDockAnchor(val bounds: Rect, val windowSize: IntSize) {
@@ -144,6 +145,14 @@ internal fun playerRequestIsRedundant(
     open: Boolean, targetOpen: Boolean, reduceMotion: Boolean, reduced: Boolean, dragging: Boolean,
 ) = open == targetOpen && reduceMotion == reduced && !dragging
 
+/** A settle that was cancelled or whose frame clock stalled leaves the cover
+ * parked mid-transition; a repeated request for the same target must restart
+ * it instead of being treated as redundant. */
+internal fun playerSettleStalled(frameOpen: Float, targetOpen: Boolean, moving: Boolean, dragging: Boolean): Boolean {
+    val destination = if (targetOpen) 1f else 0f
+    return moving && !dragging && frameOpen != destination
+}
+
 @Stable
 internal class PlayerSharedMotion(private val scope: CoroutineScope, initiallyOpen: Boolean) {
     var settledOpen by mutableStateOf(initiallyOpen)
@@ -161,19 +170,22 @@ internal class PlayerSharedMotion(private val scope: CoroutineScope, initiallyOp
     private var targetOpen = initiallyOpen
     private var reduced = false
     private var job: Job? = null
+    private var generation = 0
     private var drag: Drag? = null
     private var velocity = 0f
 
     private class Drag(val start: PlayerSharedFrame, val travel: Float, val originOpen: Boolean)
 
     fun request(open: Boolean, reduceMotion: Boolean) {
-        if (playerRequestIsRedundant(open, targetOpen, reduceMotion, reduced, dragging = drag != null)) return
+        if (playerRequestIsRedundant(open, targetOpen, reduceMotion, reduced, dragging = drag != null) &&
+            !playerSettleStalled(frame.open, targetOpen, moving, dragging = drag != null)) return
         settle(open, reduceMotion, velocity)
     }
 
     fun pull(distance: Float, travel: Float) {
         if (reduced) return
         val current = drag ?: Drag(frame, travel.coerceAtLeast(1f), targetOpen).also { gesture ->
+            generation++
             job?.cancel()
             drag = gesture
             moving = true
@@ -197,6 +209,7 @@ internal class PlayerSharedMotion(private val scope: CoroutineScope, initiallyOp
 
     private fun settle(open: Boolean, reduceMotion: Boolean, speed: Float, returningFromPull: Boolean = false) {
         drag = null
+        val gen = ++generation
         job?.cancel()
         targetOpen = open
         reduced = reduceMotion
@@ -222,6 +235,14 @@ internal class PlayerSharedMotion(private val scope: CoroutineScope, initiallyOp
                 velocity = animation.velocity(elapsed)
             }
             finish(open)
+        }
+        // Watchdog: if the frame clock stalls (window stops drawing mid-close)
+        // the spring loop above never advances and the cover parks halfway
+        // after a swipe-down release. Force the endpoint once the spring's
+        // own duration has elapsed, unless a newer gesture/settle took over.
+        scope.launch {
+            delay(animation.durationNanos / 1_000_000 + 300)
+            if (gen == generation && moving && drag == null) finish(open)
         }
     }
 

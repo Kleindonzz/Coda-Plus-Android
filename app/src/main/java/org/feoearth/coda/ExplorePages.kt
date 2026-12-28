@@ -3,6 +3,7 @@ package org.feoearth.coda
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -91,12 +92,13 @@ internal fun ExploreRoot(
     val charts = model.aggregateExplore.interleavedCharts
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth
-        LazyColumn(Modifier.imePadding(), state = scroll, contentPadding = PaddingValues(top = if (wide) TabletTopClearance else 0.dp, bottom = bottom + 16.dp)) {
+        LazyColumn(Modifier.imePadding().chromeEdgeFade(if (wide) TabletTopClearance else ChromeFadeTop, bottom),
+            state = scroll, contentPadding = PaddingValues(top = if (wide) TabletTopClearance else ChromeFadeTop, bottom = bottom + 16.dp)) {
             item(key = "search") {
                 Column(Modifier.padding(horizontal = inset)) {
                     if (!wide) PageTitle(if (keyword.isEmpty()) PhoneTab.Explore.title else stringResource(R.string.nav_search_for, keyword))
                     if (showSearch) SearchField(searchEditor, stringResource(R.string.nav_search_hint), submitSearch,
-                        Modifier.padding(top = if (wide) 8.dp else 0.dp).focusRequester(searchRequester), height = if (wide) 48.dp else 40.dp)
+                        Modifier.padding(top = ChromeTopInset).focusRequester(searchRequester), height = ChromeHeight)
                 }
                 LaunchedEffect(focusRequested) {
                     if (searchFocus != null) {
@@ -252,12 +254,24 @@ internal fun SearchKindResults(model: CodaModel, route: SearchResultRoute, botto
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth
-        LazyColumn(Modifier.imePadding(), state = scroll, contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
+        LazyColumn(Modifier.imePadding().chromeEdgeFade(ChromeFadeTop, bottom), state = scroll,
+            contentPadding = PaddingValues(top = ChromeFadeTop, bottom = bottom + 16.dp)) {
             item(key = "search-results-header") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = inset)) {
-                    TextButton(onClick = back) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(20.dp))
-                        Text("搜索：${route.keyword}", Modifier.padding(start = 8.dp), maxLines = 1)
+                    // Back button and search capsule share one 48dp row and
+                    // baseline, matching the explore root search row (P0-3).
+                    Row(Modifier.fillMaxWidth().heightIn(min = ChromeHeight),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        catalogBackButton("搜索", back, showOrigin = false)
+                        Row(Modifier.weight(1f).heightIn(min = ChromeHeight)
+                            .background(searchFieldFill(MaterialTheme.colorScheme, false), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Search, null, Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .80f))
+                            Text(route.keyword, Modifier.padding(start = 6.dp), maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
                     PageTitle(route.tab.title)
                 }
@@ -455,7 +469,7 @@ internal fun ExploreCategoryPage(
             CatalogBackBar(origin, spec.title, back)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val width = maxWidth
-                LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp)) {
+                LazyColumn(Modifier.chromeEdgeFade(0.dp, bottom), contentPadding = PaddingValues(top = ChromeTopInset, bottom = bottom + 16.dp)) {
                     catalogGrid(state.entries, width, catalogInset(wide), open, card = { entry, modifier ->
                         CatalogCoverCard(model.catalogCard(entry), modifier, open)
                     })
@@ -481,7 +495,7 @@ internal fun ExploreCategoryPage(
         CatalogBackBar(origin, title, back)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val width = maxWidth
-            LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp)) {
+            LazyColumn(Modifier.chromeEdgeFade(0.dp, bottom), contentPadding = PaddingValues(top = ChromeTopInset, bottom = bottom + 16.dp)) {
                 catalogGrid(state.entries, width, catalogInset(wide), open)
                 item(key = "more") {
                     ExplorePageFooter(state) { model.loadExplorePlaylists(rawCategory, provider = provider, more = true) }

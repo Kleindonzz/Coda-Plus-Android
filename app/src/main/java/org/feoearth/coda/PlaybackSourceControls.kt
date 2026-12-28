@@ -115,6 +115,32 @@ internal class PlaybackSourceControls(
         }
     }
 
+    /**
+     * Coda-Plus (iOS parity): picking a tier on the player page switches only
+     * the current song to that tier. It must not write the expected-quality
+     * preference — Settings alone changes that. The service reloads the track
+     * at the new tier and restores the playback position (and the original
+     * stream on failure) via [PlaybackSourceSwitch].
+     */
+    fun switchCurrentQuality(target: PlaybackQualityTarget, report: (String?) -> Unit) {
+        val item = controller()?.currentMediaItem ?: return
+        if (item.playbackIntent() == PlaybackIntent.Download) return
+        val track = item.track()?.takeIf { it.localUri == null } ?: return
+        val slot = item.queueSlotId()
+        val preference = currentQualityPreference(preferences, context)
+        qualitySwitch?.cancel()
+        qualitySwitch = scope.launch {
+            val result = command(track, SWITCH_AUDIO_QUALITY) {
+                putString("quality", target.quality.wire)
+                putBoolean("highest", target.highest)
+                putBoolean("prefer-spatial", preference.preferSpatialAudio)
+                putString("source-mode", preference.sourceMode.wire)
+            }
+            if (controller()?.currentMediaItem?.queueSlotId() != slot) return@launch
+            report(result?.getString("notice"))
+        }
+    }
+
     suspend fun options(
         track: Track, platforms: Boolean, detail: PlaybackSelection? = null, detailed: Boolean = false,
         requestQuality: AudioQuality? = null,

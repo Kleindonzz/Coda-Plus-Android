@@ -49,6 +49,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -541,6 +542,13 @@ fun CodaScreen(
                     LocalGlassMetricsVisible provides (chromeAvailable && !playerExpanded && !playerMotion.moving),
                 ) {
                     val bottomBarStyle = rememberBottomBarStyle().selection
+                    // P0-4: the bottom bar floats as an overlay so scrolling
+                    // content passes underneath it (and its glass can sample
+                    // that content); lists reserve its measured height via
+                    // their contentPadding instead of Scaffold insetting them.
+                    var dockHeight by remember { mutableStateOf(0.dp) }
+                    val dockDensity = LocalDensity.current
+                    Box(Modifier.fillMaxSize()) {
                     Scaffold(
                         modifier = Modifier.nestedScroll(remember(bottomBarStyle) {
                             dockShrinkNestedScroll { bottomBarStyle == BottomBarStyle.Shrinking }
@@ -549,22 +557,13 @@ fun CodaScreen(
                         }.then(if (expanded) Modifier.clearAndSetSemantics {} else Modifier),
                         containerColor = if (tweakState.bgEnabled) Color.Transparent else dockColors.background,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        bottomBar = {
-                            MaterialTheme(colorScheme = dockColors) {
-                                BrowseBottomBar(model, layout, safeWidth, barInsets, route, shared, panels,
-                                    selectTab, dragToTab, openPlayer) { shortcut ->
-                                    val handled = coverFlowControls.onShortcut
-                                    if (isCoverFlowUp && handled != null) handled(shortcut)
-                                    else applyLandscapeShortcut(shortcut)
-                                }
-                            }
-                        },
                     ) { padding ->
                         val direction = if (layoutDirection == LayoutDirection.Ltr) 1 else -1
-                        // The dock's measured height includes the system inset. Reserve it once in the content area.
-                        val bottom = (padding.calculateBottomPadding() - safeInsets.calculateBottomPadding())
+                        // The overlay dock's measured height includes the system
+                        // inset. Reserve it once in list contentPadding.
+                        val bottom = (dockHeight - safeInsets.calculateBottomPadding())
                             .coerceAtLeast(0.dp) + if (layout == BrowseLayout.CompactTablet) 12.dp else 0.dp
-                        val coverFlowBottomInset = padding.calculateBottomPadding()
+                        val coverFlowBottomInset = dockHeight
                         Box(Modifier.fillMaxSize().graphicsLayer {
                             val progress = if (!reducedPlayerMotion && style.artworkMoves) playerMotion.frame.open else 0f
                             scaleX = 1f - .055f * progress
@@ -742,6 +741,19 @@ fun CodaScreen(
                                 }
                             }
                         }
+                    }
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .then(if (expanded) Modifier.clearAndSetSemantics {} else Modifier)
+                        .onSizeChanged { dockHeight = with(dockDensity) { it.height.toDp() } }) {
+                        MaterialTheme(colorScheme = dockColors) {
+                            BrowseBottomBar(model, layout, safeWidth, barInsets, route, shared, panels,
+                                selectTab, dragToTab, openPlayer) { shortcut ->
+                                val handled = coverFlowControls.onShortcut
+                                if (isCoverFlowUp && handled != null) handled(shortcut)
+                                else applyLandscapeShortcut(shortcut)
+                            }
+                        }
+                    }
                     }
                 }
                 // Popups over the player sample its own background, leaving the

@@ -129,7 +129,7 @@ internal fun CatalogBackBar(origin: String, title: String? = null, back: () -> U
         return
     }
     if (title == null) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = ChromeHeight)) {
             catalogBackButton(origin, back, Modifier.align(Alignment.CenterStart))
         }
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -137,7 +137,7 @@ internal fun CatalogBackBar(origin: String, title: String? = null, back: () -> U
         CenteredActionToolbar(
             title = title,
             modifier = Modifier.fillMaxWidth(),
-            minHeight = 44.dp,
+            minHeight = ChromeHeight,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             start = { catalogBackButton(origin, back, showOrigin = showOrigin) },
@@ -152,7 +152,7 @@ internal fun catalogBackButton(
 ) {
     CompatibleGlassSurface(modifier.padding(horizontal = 4.dp), scene = inlineGlassScene, interactive = true) {
         Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = back)
-            .heightIn(min = 40.dp).widthIn(min = 40.dp, max = 132.dp).padding(horizontal = 7.dp),
+            .heightIn(min = ChromeHeight).widthIn(min = ChromeHeight, max = 132.dp).padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.nav_back), Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
             if (showOrigin && origin.isNotBlank()) Text(origin, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -6,10 +6,16 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.clickable
@@ -55,17 +61,22 @@ internal fun NowPlayingQualityControl(
         if (index == null) quality.label else playbackQualityStops[index].label
     } ?: "音质"
     val tint = Color.White.copy(alpha = .87f)
+    // iOS parity: tapping the badge pops the tier menu (highest first, down to
+    // 标准) with 音源优选 below it; picking a tier switches only this song.
+    // A local file has no tier to switch, so it goes straight to 音源优选.
+    var menuOpen by remember(track.id) { mutableStateOf(false) }
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(Modifier.widthIn(min = 48.dp).height(24.dp).testTag("nowPlayingAudioQuality")
-            .clickable(enabled = enabled && !switching, role = Role.Button, onClickLabel = "打开音源优选") {
-                onExpanded(true)
+            .clickable(enabled = enabled && !switching, role = Role.Button, onClickLabel = "选择音质，或打开音源优选") {
+                if (track.localUri != null) onExpanded(true) else menuOpen = true
             }
             .semantics {
-                contentDescription = "音源优选；当前实际音质"
+                contentDescription = "当前音质"
                 stateDescription = if (switching) "正在切换，$title" else title
             }, contentAlignment = Alignment.Center) {
             CompatibleGlassSurface(role = GlassRole.Control, interactive = enabled,
-                tint = Color.White.copy(alpha = if (expanded || switching) .23f else .10f), dragging = { expanded }) {
+                tint = Color.White.copy(alpha = if (expanded || menuOpen || switching) .23f else .10f),
+                dragging = { expanded || menuOpen }) {
                 Row(Modifier.heightIn(min = 22.dp).padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (switching) CircularProgressIndicator(Modifier.size(11.dp), color = Color.White, strokeWidth = 1.25.dp)
@@ -73,6 +84,24 @@ internal fun NowPlayingQualityControl(
                     androidx.compose.material3.Text(title, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = tint,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+    }
+    CodaMenu(menuOpen, { menuOpen = false }, "音质", alignment = Alignment.CenterHorizontally,
+        preferAbove = true, width = 220.dp, playerMenu = true) {
+        Column(Modifier.selectableGroup()) {
+            val currentStop = served?.quality?.servedStopIndex() ?: -1
+            playbackQualityStops.asReversed().forEach { stop ->
+                CodaMenuItem(stop.menuTitle,
+                    selected = playbackQualityStops.indexOf(stop) == currentStop) {
+                    menuOpen = false
+                    model.changeCurrentAudioQuality(stop.target)
+                }
+            }
+            CodaMenuDivider()
+            CodaMenuItem("音源优选", icon = Icons.AutoMirrored.Filled.KeyboardArrowRight) {
+                menuOpen = false
+                onExpanded(true)
             }
         }
     }

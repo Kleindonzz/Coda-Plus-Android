@@ -38,7 +38,7 @@ internal fun centeredActionTitleLeft(containerWidth: Int, titleWidth: Int): Int 
 internal fun CenteredActionToolbar(
     title: String,
     modifier: Modifier = Modifier,
-    minHeight: Dp = 56.dp,
+    minHeight: Dp = ChromeHeight,
     fontSize: TextUnit = 17.sp,
     lineHeight: TextUnit = TextUnit.Unspecified,
     fontWeight: FontWeight = FontWeight.SemiBold,

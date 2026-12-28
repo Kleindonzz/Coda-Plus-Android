@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -53,8 +54,16 @@ internal enum class GlassRole(
     val movable get() = thumb || this == Segment || this == Selection
 }
 
-// Search stays a neutral, flat tint at every tier. Avoid creating sample layers
-// or tracking pointer highlights while editing a functional text field.
+// Unified chrome metrics (P0-3): back button, search field and toolbar rows
+// share one height/baseline so root and pushed pages never jump.
+internal val ChromeHeight: Dp = 48.dp
+internal val ChromeTopInset: Dp = 8.dp
+/** Top scroll-edge fade band; list content reserves this much at rest. */
+internal val ChromeFadeTop: Dp = 56.dp
+
+// Search is light Control glass while unfocused and a neutral flat tint while
+// editing, so no sample layer tracks the caret/IME. GlassRole.Search is the
+// flat editing fill.
 internal fun searchFieldFill(colors: androidx.compose.material3.ColorScheme, opaque: Boolean): Color {
     val face = colors.onSurface.copy(alpha = GlassRole.Search.face + if (colors.isDarkAppearance()) .035f else 0f)
     return if (opaque) face.compositeOver(colors.surface) else face

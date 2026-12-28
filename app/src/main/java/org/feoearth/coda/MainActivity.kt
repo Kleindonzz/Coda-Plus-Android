@@ -1726,6 +1726,16 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
 
     private fun switchAudioResource() = playbackSources.applyQualityPreference { playbackNotice = it }
 
+    /**
+     * Player-page tier pick (iOS parity): reloads the current song at the
+     * picked tier, keeping the playback position, without touching the
+     * expected-quality preference saved in Settings.
+     */
+    internal fun changeCurrentAudioQuality(target: PlaybackQualityTarget) {
+        if (playbackQuality.switching || playbackSources.changingPreference) return
+        playbackSources.switchCurrentQuality(target) { playbackNotice = it }
+    }
+
     internal fun dismissPlaybackNotice() { playbackNotice = null }
 
     fun changeStayAwake(enabled: Boolean) {

@@ -31,11 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -656,6 +659,54 @@ internal val LocalInlineGlass = staticCompositionLocalOf<GlassScene?> { null }
 // full player already have a separate root source behind their foreground.
 internal val inlineGlassScene: GlassScene?
     @Composable get() = LocalInlineGlass.current ?: LocalGlassScene.current
+
+private fun smoothstep(t: Float): Float { val x = t.coerceIn(0f, 1f); return x * x * (3f - 2f * x) }
+
+/**
+ * Scroll-edge fade (P0-4): content passes under the top chrome and the
+ * floating bottom bar and fades to zero at both edges, no hard boundary.
+ * Reuses the lyric edge-fade technique (offscreen + DstIn) with multi-stop
+ * smoothstep approximation. At the Translucent tier (or reduced
+ * transparency) it degrades to a plain background-colour gradient scrim.
+ * Callers reserve [top]/[bottom] in the list contentPadding so resting
+ * content sits below/above the fade bands.
+ */
+@Composable
+internal fun Modifier.chromeEdgeFade(top: Dp, bottom: Dp): Modifier {
+    val runtime = LocalGlassController.current?.runtime
+    val scrim = MaterialTheme.colorScheme.background
+    val flat = runtime == null || runtime.reduceTransparency || runtime.tier == GlassTier.Translucent
+    if (flat) return drawWithCache {
+        val topPx = top.toPx(); val bottomPx = bottom.toPx()
+        val topBrush = Brush.verticalGradient(listOf(scrim, scrim.copy(alpha = 0f)), endY = topPx.coerceAtLeast(1f))
+        val bottomBrush = Brush.verticalGradient(listOf(scrim.copy(alpha = 0f), scrim),
+            startY = (size.height - bottomPx).coerceAtLeast(0f), endY = size.height.coerceAtLeast(1f))
+        onDrawWithContent {
+            drawContent()
+            if (topPx > 0f) drawRect(topBrush, size = Size(size.width, topPx))
+            if (bottomPx > 0f) drawRect(bottomBrush, topLeft = Offset(0f, size.height - bottomPx),
+                size = Size(size.width, bottomPx))
+        }
+    }
+    return graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithCache {
+        val topPx = top.toPx().coerceIn(0f, size.height / 2)
+        val bottomPx = bottom.toPx().coerceIn(0f, size.height / 2)
+        val stops = mutableListOf<Pair<Float, Color>>()
+        if (topPx > 0f) for (i in 0..4) {
+            val t = i / 4f
+            stops += (topPx * t / size.height) to Color.Black.copy(alpha = smoothstep(t))
+        } else stops += 0f to Color.Black
+        if (bottomPx > 0f) for (i in 4 downTo 0) {
+            val t = i / 4f
+            stops += ((size.height - bottomPx * t) / size.height) to Color.Black.copy(alpha = smoothstep(t))
+        } else stops += 1f to Color.Black
+        val mask = Brush.verticalGradient(colorStops = stops.toTypedArray())
+        onDrawWithContent {
+            drawContent()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+        }
+    }
+}
 
 @Composable
 internal fun GlassPage(

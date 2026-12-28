@@ -50,6 +50,17 @@ class PlayerSharedMotionTest {
     }
 
     @Test
+    fun aStalledSettleIsNotTreatedAsRedundant() {
+        // Swipe down halfway and release: frame parked mid-transition while
+        // still "moving" must restart on the next same-target request.
+        assertTrue(playerSettleStalled(.5f, targetOpen = false, moving = true, dragging = false))
+        assertTrue(playerSettleStalled(.5f, targetOpen = true, moving = true, dragging = false))
+        assertFalse(playerSettleStalled(0f, targetOpen = false, moving = true, dragging = false))
+        assertFalse(playerSettleStalled(.5f, targetOpen = false, moving = false, dragging = false))
+        assertFalse(playerSettleStalled(.5f, targetOpen = false, moving = true, dragging = true))
+    }
+
+    @Test
     fun pullingFromEitherEndCanReverseBeforeReleaseWithoutChangingAxes() {
         assertEquals(.5f, playerPullFraction(0f, -300f, 600f), .00001f)
         assertEquals(.5f, playerPullFraction(1f, 300f, 600f), .00001f)

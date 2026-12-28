@@ -68,7 +68,13 @@ internal fun playerCoverPose(
         open <= COVER_DOCK_SNAP -> mini
         open >= 1f -> full
         mini != null && full != null -> mini.blend(full, open)
-        else -> mini ?: full
+        // No dock endpoint registered (e.g. a bottom-bar style that has not
+        // placed its mini cover yet): never leave the cover parked at the
+        // large pose mid-drag. Carry it down with the gesture progress so
+        // it leaves with the page instead of lingering behind it.
+        full != null -> full.copy(bounds = full.bounds.translate(
+            Offset(0f, (1f - open) * full.bounds.height * 1.5f)))
+        else -> mini
     }
 }
 
@@ -76,6 +82,8 @@ internal class PlayerCoverAnchors {
     var swipe by mutableStateOf<ArtworkSwipeMotion?>(null)
     var panel by mutableStateOf(false)
     var motionOpacity by mutableStateOf<androidx.compose.runtime.State<Float>?>(null)
+    /** Live open fraction, supplied by the overlay; anchors freeze mid-transition. */
+    var openProvider: (() -> Float)? = null
     var dockViewport: LayoutCoordinates? = null
     var fullViewport: LayoutCoordinates? = null
     // Each slot retains its last fixed layout even when its AnimatedContent leaves.
@@ -83,6 +91,14 @@ internal class PlayerCoverAnchors {
     private val anchors = mutableStateMapOf<CoverSlot, CoverPose>()
 
     fun place(slot: CoverSlot, item: LayoutCoordinates, radius: Float, shadow: Float) {
+        // Mid-drag / mid-spring the endpoint containers carry graphicsLayer
+        // translations (dock content slides by -anchor*open, the player
+        // shell shrinks toward the dock). Re-registering an anchor from
+        // those transformed coordinates makes the shared cover drift or
+        // stall halfway instead of following the finger. Freeze existing
+        // anchors until the transition settles; first placement still lands.
+        val open = openProvider?.invoke()
+        if (open != null && open > COVER_DOCK_SNAP && open < 1f && anchors.containsKey(slot)) return
         val viewport = if (slot == CoverSlot.Mini) dockViewport else fullViewport
         if (viewport?.isAttached != true || !item.isAttached || item.size.width <= 0 || item.size.height <= 0) return
         if (viewport.size.width <= 0 || viewport.size.height <= 0) return
@@ -123,6 +139,7 @@ internal fun BoxScope.PlayerCoverOverlay(
     open: () -> Float = { 1f }, dockOrigin: (() -> Offset?)? = null,
 ) {
     val reduced = LocalReducedMotion.current
+    androidx.compose.runtime.SideEffect { anchors.openProvider = open }
     val layer = if (dockOrigin == null) Modifier else with(PlayerDrawLayer.Artwork) { Modifier.playerLayer() }
     val panel by animateFloatAsState(if (anchors.panel) 1f else 0f,
         if (reduced) snap() else tween(300), label = "Artwork panel position")

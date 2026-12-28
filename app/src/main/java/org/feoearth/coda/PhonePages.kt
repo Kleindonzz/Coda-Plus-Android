@@ -230,7 +230,8 @@ internal fun PhonePages(
         }
         Column(Modifier.widthIn(max = 700.dp).fillMaxSize()) {
             if (page != null && !wide) BackLabel(tab.title, onBack)
-            LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 16.dp)) {
+            LazyColumn(Modifier.chromeEdgeFade(ChromeFadeTop, bottom),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = ChromeFadeTop, bottom = bottom + 16.dp)) {
                 item {
                     val source = platform
                     val title = when {
@@ -519,7 +520,9 @@ private fun LazyListScope.catalogRows(
 
 @Composable
 internal fun PageTitle(title: String, root: Boolean = true, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(top = if (root) 32.dp else 6.dp, bottom = if (root) 12.dp else 20.dp),
+    // Root and pushed pages share the same top inset so the title baseline
+    // does not jump across navigation (P0-3).
+    Row(Modifier.fillMaxWidth().padding(top = ChromeTopInset, bottom = if (root) 12.dp else 20.dp),
         verticalAlignment = if (root) Alignment.Top else Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, lineHeight = 40.sp,
             fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -566,7 +569,7 @@ internal fun FeedStatus(loading: Boolean, failed: Boolean, empty: String, retry:
 @Composable
 internal fun SearchField(
     value: String, change: (String) -> Unit, hint: String, submit: () -> Unit,
-    modifier: Modifier = Modifier, height: Dp = 40.dp, capsule: Boolean = false,
+    modifier: Modifier = Modifier, height: Dp = ChromeHeight, capsule: Boolean = false,
     enabled: Boolean = true, cancellable: Boolean = false,
 ) {
     val editor = remember { SearchEditor(value) }
@@ -577,7 +580,7 @@ internal fun SearchField(
 @Composable
 internal fun SearchField(
     editor: SearchEditor, hint: String, submit: (String) -> Unit,
-    modifier: Modifier = Modifier, height: Dp = 40.dp, capsule: Boolean = false,
+    modifier: Modifier = Modifier, height: Dp = ChromeHeight, capsule: Boolean = false,
     enabled: Boolean = true, cancellable: Boolean = false,
     onCommit: (String) -> Unit = {},
 ) {
@@ -611,7 +614,11 @@ internal fun SearchField(
             finishEditing()
             submit(keyword)
         }), decorationBox = { field ->
-            Row(Modifier.fillMaxWidth().background(fill, shape).heightIn(min = height).padding(start = 12.dp, end = 6.dp),
+            // Unfocused: light Control glass. Focused/editing: flat fill so
+            // no backdrop sample layer tracks the caret or IME (P0-3).
+            val row: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth().then(if (focused) Modifier.background(fill, shape) else Modifier)
+                .heightIn(min = height).padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Search, null, Modifier.size(18.dp),
                     tint = if (focused) colors.primary else colors.onSurfaceVariant.copy(alpha = .80f))
@@ -620,19 +627,23 @@ internal fun SearchField(
                         color = colors.onSurface.copy(alpha = .74f))
                     field()
                 }
-                if (value.isNotEmpty()) IconButton(onClick = { clear() }, enabled = enabled, modifier = Modifier.size(40.dp)) {
+                if (value.isNotEmpty()) IconButton(onClick = { clear() }, enabled = enabled, modifier = Modifier.size(ChromeHeight)) {
                     Box(Modifier.size(17.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = .82f)),
                         contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Close, stringResource(R.string.nav_clear_search), Modifier.size(12.dp), tint = colors.surface)
                     }
                 }
                 if (cancellable && (focused || value.isNotEmpty())) {
-                    Box(Modifier.heightIn(min = 40.dp).widthIn(min = 48.dp)
+                    Box(Modifier.heightIn(min = ChromeHeight).widthIn(min = ChromeHeight)
                         .clickable(role = Role.Button) { clear(); finishEditing() },
                         contentAlignment = Alignment.Center) {
                         Text(stringResource(R.string.nav_cancel), fontSize = 14.sp, maxLines = 1, color = colors.primary)
                     }
                 }
             }
+            }
+            if (focused) row() else CompatibleGlassSurface(
+                Modifier.fillMaxWidth(), shape = shape, role = GlassRole.Control,
+                scene = inlineGlassScene) { row() }
         })
 }

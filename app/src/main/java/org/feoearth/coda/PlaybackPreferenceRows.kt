@@ -36,17 +36,34 @@ internal fun playbackSourceNote(mode: PlaybackSourceMode): String = when (mode) 
     PlaybackSourceMode.ThirdParty -> "仅使用已启用的独立音源插件和 LX 自定义音源。"
 } + "已下载和已缓存的歌曲优先从本地播放。"
 
-internal data class PlaybackQualityStop(val label: String, val target: PlaybackQualityTarget)
+internal data class PlaybackQualityStop(
+    val label: String, val target: PlaybackQualityTarget, val detail: String? = null,
+) {
+    /** Player-page menu title (iOS parity): 最高/母带 stand alone, the rest carry their spec. */
+    val menuTitle: String get() = detail?.let { "$label · $it" } ?: label
+}
 
 internal val playbackQualityStops = listOf(
-    PlaybackQualityStop("标准", PlaybackQualityTarget(AudioQuality.Standard)),
-    PlaybackQualityStop("较高", PlaybackQualityTarget(AudioQuality.Higher)),
-    PlaybackQualityStop("极高", PlaybackQualityTarget(AudioQuality.Extra)),
-    PlaybackQualityStop("无损", PlaybackQualityTarget(AudioQuality.Lossless)),
-    PlaybackQualityStop("Hi-Res", PlaybackQualityTarget(AudioQuality.HiRes)),
+    PlaybackQualityStop("标准", PlaybackQualityTarget(AudioQuality.Standard), "128 kbps"),
+    PlaybackQualityStop("较高", PlaybackQualityTarget(AudioQuality.Higher), "192 kbps"),
+    PlaybackQualityStop("极高", PlaybackQualityTarget(AudioQuality.Extra), "320 kbps"),
+    PlaybackQualityStop("无损", PlaybackQualityTarget(AudioQuality.Lossless), "16 bit"),
+    PlaybackQualityStop("Hi-Res", PlaybackQualityTarget(AudioQuality.HiRes), "24 bit 及以上"),
     PlaybackQualityStop("母带", PlaybackQualityTarget(AudioQuality.Master)),
     PlaybackQualityStop("最高", PlaybackQualityTarget(AudioQuality.Master, highest = true)),
 )
+
+/**
+ * The stop a served tier highlights in the player-page menu (iOS parity):
+ * 高清臻音/沉浸环绕声 highlight Hi-Res, 超清母带 highlights 母带 (never 最高,
+ * which is a preference, not a served tier).
+ */
+internal fun AudioQuality.servedStopIndex(): Int = when (this) {
+    AudioQuality.Effect, AudioQuality.Spatial -> playbackQualityStops.indexOfFirst {
+        it.target.quality == AudioQuality.HiRes && !it.target.highest
+    }
+    else -> PlaybackQualityTarget(this).stopIndex() ?: -1
+}
 
 /** Material Icons wifi and signal_cellular_alt paths (Apache-2.0). */
 private object PlaybackNetworkIcons {

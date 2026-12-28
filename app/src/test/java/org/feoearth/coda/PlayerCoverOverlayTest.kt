@@ -2,6 +2,7 @@
 package org.feoearth.coda
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.zIndex
 import org.junit.Assert.assertEquals
@@ -48,7 +49,7 @@ class PlayerCoverOverlayTest {
     fun aMissingDockOrFullAnchorNeverPaintsTheOppositeEndAfterSettling() {
         assertNull(playerCoverPose(null, large, panel, 0f, 0f))
         assertNull(playerCoverPose(mini, null, null, 1f, 0f))
-        assertEquals(large, playerCoverPose(null, large, panel, .99f, 0f))
+        assertTrue(playerCoverPose(null, large, panel, .99f, 0f)!!.bounds.top > large.bounds.top)
         assertEquals(mini, playerCoverPose(mini, large, panel, 0f, 0f))
     }
 
@@ -60,6 +61,17 @@ class PlayerCoverOverlayTest {
         assertEquals(mini, playerCoverPose(mini, large, panel, COVER_DOCK_SNAP, 0f))
         assertEquals(mini, playerCoverPose(mini, large, panel, COVER_DOCK_SNAP / 2, 1f))
         assertTrue(playerCoverPose(mini, large, panel, .1f, 1f) != mini)
+    }
+
+    @Test
+    fun aMissingMiniAnchorCarriesTheCoverDownWithTheDrag() {
+        // Regression: with no dock endpoint the cover used to stay parked at
+        // the large pose for the whole swipe-down, lingering mid-screen.
+        val mid = playerCoverPose(null, large, panel, .5f, 0f)!!
+        assertEquals(large.bounds.translate(Offset(0f, large.bounds.height * .75f)), mid.bounds)
+        val lower = playerCoverPose(null, large, panel, .25f, 0f)!!
+        assertTrue(lower.bounds.top > mid.bounds.top)
+        assertEquals(large, playerCoverPose(null, large, panel, 1f, 0f))
     }
 
     @Test
